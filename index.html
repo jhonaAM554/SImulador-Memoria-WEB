@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulador de gestión de memoria | Sistemas Operativos</title>
+  <link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+
+<!-- ============ CABECERA ============ -->
+<header class="cabecera">
+  <div>
+    <h1>Simulador de gestión de memoria</h1>
+    <p>Planificación de CPU · Particiones fijas y dinámicas · Primer, mejor y peor ajuste · Fragmentación</p>
+  </div>
+  <nav id="menu">
+    <button data-pagina="datos">Datos</button>
+    <button data-pagina="simulacion">Simulación</button>
+    <button data-pagina="resultados">Resultados</button>
+    <button data-pagina="teoria">Teoría</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ============ PÁGINA 1: DATOS ============ -->
+<section id="pag-datos" class="pagina">
+  <div class="tarjeta barra-ejemplos">
+    <div class="fila">
+      <strong>Ejemplos de clase:</strong>
+      <select id="ejemplo"></select>
+      <button id="b-cargar" class="suave">Cargar</button>
+      <span class="resorte"></span>
+      <button id="b-simular" class="grande">▶ &nbsp;Simular</button>
+    </div>
+    <p id="descripcion" class="suave chico"></p>
+  </div>
+
+  <div class="dos-columnas">
+    <!-- procesos -->
+    <div class="tarjeta">
+      <h2>Procesos</h2>
+      <p class="suave chico">Cada proceso llega, pide memoria y usa la CPU durante su duración
+        (ese es su tiempo de estancia en memoria).</p>
+      <div class="tabla-caja alta">
+        <table id="t-procesos">
+          <thead><tr><th>Proceso</th><th>Llegada</th><th>Duración</th><th>Memoria (K)</th><th>Prioridad</th><th>Dir. fija (K)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="formulario">
+        <label>Proceso<input id="f-nombre"></label>
+        <label>Llegada<input id="f-llegada" inputmode="decimal"></label>
+        <label>Duración<input id="f-duracion" inputmode="decimal"></label>
+        <label>Memoria (K)<input id="f-memoria" inputmode="numeric"></label>
+        <label>Prioridad<input id="f-prioridad" inputmode="numeric"></label>
+        <label>Dir. fija (K)<input id="f-base" inputmode="numeric"></label>
+      </div>
+      <p class="suave chico">Prioridad: número menor = más prioridad (solo se usa con «Prioridades»).
+        Dir. fija: déjala vacía salvo que el proceso ya esté cargado en esa dirección (solo particiones dinámicas).</p>
+      <div class="fila">
+        <button id="b-agregar">Agregar</button>
+        <button id="b-actualizar" class="suave">Actualizar seleccionado</button>
+        <button id="b-eliminar" class="peligro">Eliminar</button>
+        <button id="b-vaciar" class="peligro">Vaciar tabla</button>
+      </div>
+    </div>
+
+    <!-- configuración -->
+    <div class="tarjeta">
+      <h2>Configuración</h2>
+
+      <h3>1. Planificación de CPU</h3>
+      <select id="c-algoritmo"></select>
+      <p id="ayuda-alg" class="suave chico"></p>
+      <div id="c-quantum-caja" class="fila" hidden><label class="en-linea">Quantum: <input id="c-quantum" class="corto"></label></div>
+      <div id="c-expulsiva-caja" class="fila" hidden><label class="en-linea"><input type="checkbox" id="c-expulsiva"> Con desalojo (expulsiva)</label></div>
+
+      <hr>
+
+      <h3>2. Gestión de memoria</h3>
+      <div class="fila">
+        <label class="en-linea">Memoria total (K): <input id="c-total" class="corto"></label>
+        <label class="en-linea">Sistema operativo (K): <input id="c-so" class="corto"></label>
+      </div>
+      <div class="fila">
+        <label class="en-linea"><input type="radio" name="tipo" value="fija"> Particiones fijas</label>
+        <label class="en-linea"><input type="radio" name="tipo" value="dinamica"> Particiones dinámicas</label>
+      </div>
+      <p><strong>Ajuste:</strong></p>
+      <select id="c-ajuste"></select>
+      <p id="ayuda-ajuste" class="suave chico"></p>
+
+      <div id="bloque-fijas">
+        <p>Tamaños de las particiones (K), de arriba hacia abajo:</p>
+        <input id="c-particiones" class="ancho">
+        <p id="suma-particiones" class="chico"></p>
+        <label class="en-linea"><input type="radio" name="cola" value="1"> Una cola por partición (taller)</label><br>
+        <label class="en-linea"><input type="radio" name="cola" value="0"> Una sola cola</label>
+      </div>
+      <div id="bloque-dinamicas">
+        <label class="en-linea"><input type="checkbox" id="c-compactar"> Compactar la memoria cuando haga falta</label>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PÁGINA 2: SIMULACIÓN ============ -->
+<section id="pag-simulacion" class="pagina" hidden>
+  <div class="tarjeta">
+    <div class="fila">
+      <button id="s-inicio" class="suave">Inicio</button>
+      <button id="s-atras" class="suave">◀ Atrás</button>
+      <button id="s-play">▶ &nbsp;Reproducir</button>
+      <button id="s-paso" class="suave">Paso ▶</button>
+      <button id="s-final" class="suave">Final</button>
+      <label class="en-linea">Velocidad <input type="range" id="s-vel" min="1" max="10" value="5"></label>
+      <span class="resorte"></span>
+      <span id="s-resumen" class="suave chico"></span>
+    </div>
+    <div class="fila">
+      <strong id="s-tiempo" class="tiempo">t = 0</strong>
+      <input type="range" id="s-barra" min="0" max="1" value="0" class="resorte-in">
+    </div>
+  </div>
+
+  <div class="simulacion">
+    <div class="tarjeta lienzo-caja">
+      <canvas id="lienzo"></canvas>
+      <div id="globo" class="globo" hidden></div>
+    </div>
+
+    <div class="lateral">
+      <!-- POLÍTICA E INDICADORES (como la hoja de Excel del taller) -->
+      <div class="tarjeta excel">
+        <table class="x">
+          <tr><th colspan="2">Política</th></tr>
+          <tr><td id="p-cpu" class="nom"></td><td id="p-cpu-d"></td></tr>
+          <tr><td id="p-mem" class="nom"></td><td id="p-mem-d"></td></tr>
+        </table>
+        <table class="x ind">
+          <tr><th>Indicadores</th><th>K</th><th>%</th></tr>
+          <tr><td class="nom">Ocupado</td><td id="i-ocupado-k" class="n">-</td><td id="i-ocupado-p" class="n">-</td></tr>
+          <tr><td class="nom">Libre</td><td id="i-libre-k" class="n">-</td><td id="i-libre-p" class="n">-</td></tr>
+          <tr><td class="nom">F.I.</td><td id="i-fi-k" class="n">-</td><td id="i-fi-p" class="n gris">-</td></tr>
+          <tr><td class="nom">F.E.</td><td id="i-fe-k" class="n">-</td><td id="i-fe-p" class="n">-</td></tr>
+        </table>
+        <canvas id="barra-mem" height="18"></canvas>
+        <p class="suave chico">Ocupado = SO + procesos. Ocupado + Libre + F.I. = memoria total (100%). La F.E. es parte de la memoria libre.</p>
+      </div>
+
+      <!-- CPU -->
+      <div class="tarjeta excel">
+        <table class="x ind">
+          <tr><th>CPU</th><th></th><th>%</th></tr>
+          <tr><td class="nom">Uso de CPU</td><td id="c-estado" class="n chicon">-</td><td id="c-pct" class="n">-</td></tr>
+        </table>
+        <div class="barra-uso"><div id="c-barra"></div></div>
+        <p class="suave chico">Uso acumulado: instantes con un proceso en la CPU ÷ instantes transcurridos.</p>
+        <dl class="estado">
+          <dt>En CPU:</dt><dd id="e-cpu">-</dd>
+          <dt>Listos (en memoria):</dt><dd id="e-listos">-</dd>
+          <dt>Esperando memoria:</dt><dd id="e-espera">-</dd>
+          <dt>Terminados:</dt><dd id="e-fin">-</dd>
+        </dl>
+      </div>
+
+      <!-- EXPLICACIÓN -->
+      <div class="tarjeta">
+        <h2>¿Qué pasó en este instante?</h2>
+        <ul id="explicacion" class="explicacion"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PÁGINA 3: RESULTADOS ============ -->
+<section id="pag-resultados" class="pagina" hidden>
+  <div class="cifras">
+    <div class="tarjeta"><span class="suave chico">Tiempo de retorno medio</span><b id="r-retorno">-</b></div>
+    <div class="tarjeta"><span class="suave chico">Tiempo de espera medio</span><b id="r-espera">-</b></div>
+    <div class="tarjeta"><span class="suave chico">Duración total</span><b id="r-total">-</b></div>
+    <div class="tarjeta"><span class="suave chico">Uso de la CPU</span><b id="r-cpu">-</b></div>
+    <div class="tarjeta"><span class="suave chico">Procesos rechazados</span><b id="r-rechazados">-</b></div>
+  </div>
+
+  <div class="tarjeta">
+    <h2>Resultados por proceso</h2>
+    <div class="tabla-caja"><table id="r-procesos"><thead><tr>
+      <th>Proceso</th><th>Llegada</th><th>Duración</th><th>Memoria</th><th>Ubicación</th>
+      <th>Admisión</th><th>Inicio</th><th>Fin</th><th>Retorno</th><th>Espera</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="suave chico">Retorno = Fin − Llegada &nbsp;·&nbsp; Espera = Retorno − Duración</p>
+  </div>
+
+  <div class="tarjeta">
+    <h2>Estado de la memoria y de la CPU en cada instante</h2>
+    <div class="tabla-caja alta"><table id="r-instantes"><thead><tr>
+      <th>Instante</th><th>CPU</th><th>Uso CPU</th><th>Ocupado</th><th>%</th><th>Libre</th><th>%</th>
+      <th>F. interna</th><th>%</th><th>F. externa</th><th>%</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="suave chico">Haz clic en una fila para verla en la simulación. Ocupado = SO + procesos.
+      Ocupado + Libre + F. interna = 100%. «Uso CPU» es el % acumulado hasta ese instante.</p>
+  </div>
+</section>
+
+<!-- ============ PÁGINA 4: TEORÍA ============ -->
+<section id="pag-teoria" class="pagina" hidden>
+  <div class="tarjeta teoria" id="teoria"></div>
+</section>
+
+</main>
+
+<dialog id="aviso">
+  <h3 id="aviso-titulo"></h3>
+  <p id="aviso-texto"></p>
+  <button id="aviso-cerrar">Entendido</button>
+</dialog>
+
+<!-- El orden importa: cada archivo usa lo que definió el anterior -->
+<script src="js/colores.js"></script>
+<script src="js/tiempo.js"></script>
+<script src="js/modelos.js"></script>
+<script src="js/algoritmos.js"></script>
+<script src="js/memoria.js"></script>
+<script src="js/motor.js"></script>
+<script src="js/ejemplos.js"></script>
+<script src="js/teoria.js"></script>
+<script src="js/mapa.js"></script>
+<script src="js/interfaz.js"></script>
+</body>
+</html>

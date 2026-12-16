@@ -1,0 +1,129 @@
+/* estilos.css — los colores salen de js/colores.js (variables --acento, --fondo...) */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--fondo); color: var(--texto);
+  font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+
+/* ---------- cabecera ---------- */
+.cabecera {
+  background: var(--acento); display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px; padding: 10px 20px;
+}
+.cabecera h1 { margin: 0; font-size: 22px; }
+.cabecera p { margin: 0; font-size: 13px; color: #2E1065; }
+#menu { display: flex; gap: 6px; }
+#menu button {
+  background: transparent; color: var(--texto); border: 0; border-radius: 8px;
+  padding: 8px 18px; font-weight: 600; cursor: pointer; font-size: 15px;
+}
+#menu button:hover { background: #C4B5FD; }
+#menu button.activo { background: #fff; color: var(--acento-osc); }
+
+main { padding: 16px; max-width: 1500px; margin: 0 auto; }
+.pagina { display: flex; flex-direction: column; gap: 14px; }
+
+/* ---------- tarjetas, textos ---------- */
+.tarjeta {
+  background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px;
+}
+h2 { margin: 0 0 6px; font-size: 17px; color: var(--acento-osc); }
+h3 { margin: 4px 0; font-size: 15px; }
+hr { border: 0; border-top: 1px solid var(--borde); margin: 14px 0; }
+.suave { color: var(--suave); }
+.chico { font-size: 12.5px; margin: 6px 0; }
+p { margin: 8px 0; }
+
+/* ---------- botones y campos ---------- */
+button {
+  background: var(--acento-osc); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px;
+  font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit;
+}
+button:hover { filter: brightness(1.08); }
+button.suave { background: var(--acento-claro); color: var(--acento-osc); }
+button.peligro { background: #FEE2E2; color: var(--mal); }
+button.grande { padding: 10px 24px; font-size: 15px; }
+input, select {
+  font: inherit; color: var(--texto); background: #fff; border: 1px solid var(--borde);
+  border-radius: 8px; padding: 6px 8px; min-width: 0;
+}
+input:focus, select:focus { outline: 2px solid var(--acento); border-color: var(--acento); }
+input.corto { width: 70px; } input.ancho { width: 100%; }
+select { max-width: 100%; }
+.fila { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+.resorte { flex: 1; }
+.resorte-in { flex: 1; accent-color: var(--acento-osc); }
+.en-linea { display: inline-flex; align-items: center; gap: 6px; }
+input[type=range] { accent-color: var(--acento-osc); padding: 0; }
+
+/* ---------- página Datos ---------- */
+.dos-columnas { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; align-items: start; }
+.formulario { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 10px; }
+.formulario label { display: flex; flex-direction: column; font-size: 12.5px; color: var(--suave); }
+.formulario input { margin-top: 2px; width: 100%; }
+
+/* ---------- tablas ---------- */
+.tabla-caja { overflow: auto; border: 1px solid var(--borde); border-radius: 8px; max-height: 260px; }
+.tabla-caja.alta { max-height: 360px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { position: sticky; top: 0; background: var(--acento-claro); color: var(--acento-osc); text-align: left; padding: 6px 10px; white-space: nowrap; }
+td { padding: 5px 10px; border-top: 1px solid var(--cuadricula); white-space: nowrap; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: #FAF8FF; }
+tbody tr.sel { background: var(--acento-claro); }
+tr.mala td { color: var(--mal); }
+tr.total td { font-weight: 700; background: var(--acento-claro); }
+#r-procesos tr, #r-procesos tbody tr:hover { cursor: default; }
+
+/* ---------- página Simulación ---------- */
+.tiempo { color: var(--acento-osc); font-size: 18px; min-width: 90px; }
+.simulacion { display: grid; grid-template-columns: 1fr 350px; gap: 14px; align-items: start; }
+.lienzo-caja { position: relative; padding: 6px; }
+#lienzo { width: 100%; height: 640px; display: block; }
+.globo {
+  position: absolute; background: #fff; border: 1px solid var(--acento-osc); border-radius: 8px;
+  padding: 6px 10px; font-size: 12.5px; white-space: pre; pointer-events: none; z-index: 5;
+  box-shadow: 0 2px 8px rgba(30, 27, 75, .15);
+}
+.lateral { display: flex; flex-direction: column; gap: 12px; }
+/* tablas estilo hoja de Excel: bordes negros, números grandes */
+table.x { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 15px; }
+table.x th { position: static; background: var(--acento); color: #111; font-size: 15px; padding: 5px 10px; border: 1px solid #111; text-align: left; }
+table.x td { border: 1px solid #111; padding: 4px 10px; cursor: default; white-space: normal; }
+table.x tr:hover { background: none; }
+table.x td.nom { font-weight: 700; }
+table.x.ind th:not(:first-child), table.x td.n { text-align: center; }
+table.x td.n { font-size: 24px; font-weight: 800; }
+table.x td.n.chicon { font-size: 14px; font-weight: 600; }
+table.x td.gris { background: #D9D9D9; }
+#barra-mem { width: 100%; height: 18px; display: block; margin: 4px 0 6px; }
+.barra-uso { height: 12px; background: var(--acento-claro); border-radius: 6px; overflow: hidden; margin-bottom: 10px; }
+.barra-uso div { height: 100%; width: 0; background: var(--acento-osc); transition: width .25s; }
+.estado { display: grid; grid-template-columns: 150px 1fr; gap: 4px 8px; margin: 0; font-size: 13.5px; }
+.estado dt { color: var(--suave); font-size: 12.5px; } .estado dd { margin: 0; font-weight: 700; }
+.explicacion { margin: 0; padding-left: 18px; font-size: 13px; max-height: 230px; overflow: auto; }
+.explicacion li { margin: 3px 0; }
+.explicacion .cpu { color: var(--acento-osc); } .explicacion .fe { color: var(--mal); } .explicacion .fin { color: var(--suave); }
+
+/* ---------- página Resultados ---------- */
+.cifras { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.cifras b { display: block; font-size: 26px; color: var(--acento-osc); }
+
+/* ---------- página Teoría ---------- */
+.teoria { padding: 8px 24px 20px; font-size: 15.5px; }
+.teoria h1 { font-size: 22px; color: var(--acento-osc); margin: 22px 0 6px; }
+.teoria h2 { font-size: 17px; color: var(--texto); margin: 14px 0 4px; }
+.teoria li { margin: 4px 0; }
+
+/* ---------- aviso (errores) ---------- */
+dialog { border: 1px solid var(--acento-osc); border-radius: 12px; max-width: 460px; padding: 18px 22px; color: var(--texto); }
+dialog::backdrop { background: rgba(30, 27, 75, .35); }
+#aviso-titulo { color: var(--mal); margin-top: 0; }
+#aviso-texto { white-space: pre-line; }
+
+@media (max-width: 1000px) {
+  .dos-columnas, .simulacion { grid-template-columns: 1fr; }
+  .formulario { grid-template-columns: repeat(3, 1fr); }
+  .cifras { grid-template-columns: repeat(2, 1fr); }
+}

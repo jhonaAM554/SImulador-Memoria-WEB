@@ -1,0 +1,107 @@
+/*
+ * probar.js — pruebas del motor (sin navegador).  Uso:  node tests/probar.js
+ * Comprueba que el simulador web da los MISMOS resultados que los talleres de clase.
+ */
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+// Se juntan los archivos del motor y se ejecutan juntos (igual que hace el navegador).
+const archivos = ["tiempo", "modelos", "algoritmos", "memoria", "motor", "ejemplos"];
+const codigo = archivos.map(a => fs.readFileSync(path.join(__dirname, "..", "js", a + ".js"), "utf8")).join("\n");
+const api = vm.runInNewContext(codigo + "\n({simular, cargarEjemplo, Proceso, Configuracion, pct})", {});
+const { simular, cargarEjemplo } = api;
+
+let ok = 0, mal = 0;
+function igual(nombre, obtenido, esperado) {
+  const a = JSON.stringify(obtenido), b = JSON.stringify(esperado);
+  if (a === b) { ok++; console.log("  ok   ", nombre); }
+  else { mal++; console.log("  FALLA", nombre, "\n         obtenido:", a, "\n         esperado:", b); }
+}
+const correr = (i, cambios) => {
+  const { config, procesos } = cargarEjemplo(i);
+  if (cambios) cambios(config);
+  return simular(config, procesos);
+};
+const K = f => [f.ind.ocupado, f.ind.libre, f.ind.fi, f.ind.fe];
+const gantt = r => {            // [[proceso, desde, hasta], ...] en ticks
+  const out = [];
+  r.historia.forEach(f => {
+    const u = out[out.length - 1];
+    if (u && u[0] === f.cpu) u[2] = f.t + 1; else out.push([f.cpu, f.t, f.t + 1]);
+  });
+  return out;
+};
+const ubic = (r, n) => r.procesos.find(p => p.nombre === n).ubicacion;
+
+console.log("Ejemplo 1: taller de particiones fijas");
+let r = correr(0);
+igual("retorno medio", r.fmtPromedio(r.retornoMedio()), "1.217");
+igual("espera media", r.fmtPromedio(r.esperaMedia()), "0.833");
+igual("duración total (ticks)", r.totalTicks, 23);
+igual("t=2.1 -> ocupado,libre,F.I.,F.E.", K(r.historia[21]), [22, 14, 4, 0]);
+igual("t=2.1 -> % ocupado/libre/F.I.", [55, 35, 10].map((x, i) => r.historia[21].ind.pct([22, 14, 4][i])), [55, 35, 10]);
+igual("F.E. = 14K en t=0 y t=2.0", [r.historia[0].ind.fe, r.historia[20].ind.fe], [14, 14]);
+igual("t=0   (ocupado,libre,F.I.,F.E.)", K(r.historia[0]), [14, 14, 12, 14]);
+igual("t=0.3", K(r.historia[3]), [12, 14, 14, 14]);
+igual("t=0.4", K(r.historia[4]), [17, 14, 9, 14]);
+igual("t=0.9", K(r.historia[9]), [25, 14, 1, 14]);
+
+console.log("Ejemplo 2: dónde cae P1 y P2 con cada ajuste (dinámicas, 170K)");
+for (const [aj, p1, p2] of [["primer", 40, 86], ["mejor", 86, 112], ["peor", 147, 40]]) {
+  r = correr(1, c => c.ajuste = aj);
+  igual(aj, [ubic(r, "P1"), ubic(r, "P2")], [`dirección ${p1}K`, `dirección ${p2}K`]);
+}
+
+console.log("Ejemplo 3: fragmentación interna (100K, una cola, mejor ajuste)");
+r = correr(2);
+igual("t=4 -> (87, 0, 13, 0)", K(r.historia[4]), [87, 0, 13, 0]);
+
+console.log("Ejemplo 4: fragmentación externa");
+r = correr(3);
+igual("F.E. = 50K en t=5", r.historia[5].ind.fe, 50);
+igual("sin compactar: retorno 9.75, espera 5.25", [r.fmtPromedio(r.retornoMedio()), r.fmtPromedio(r.esperaMedia())], ["9.75", "5.25"]);
+igual("sin compactar: P4 admitido en 15", r.procesos.find(p => p.nombre === "P4").admision, 15);
+r = correr(3, c => c.compactar = true);
+igual("compactando: retorno 8, espera 3.5", [r.fmtPromedio(r.retornoMedio()), r.fmtPromedio(r.esperaMedia())], ["8", "3.5"]);
+igual("compactando: P4 admitido en 5, P2 fin 18", [r.procesos.find(p => p.nombre === "P4").admision, r.procesos.find(p => p.nombre === "P2").fin], [5, 18]);
+
+console.log("Ejemplo 5: espera media según el algoritmo (P0 0/6, P1 1/3, P2 3/2, P3 5/4)");
+for (const [alg, esp, ret] of [["FCFS", "4.25", "8"], ["SJF", "4", "7.75"], ["SRTF", "2.75", "6.5"], ["RR", "5.25", "9"]]) {
+  r = correr(4, c => c.algoritmo = alg);
+  igual(alg, [r.fmtPromedio(r.esperaMedia()), r.fmtPromedio(r.retornoMedio())], [esp, ret]);
+}
+r = correr(4, c => c.algoritmo = "SJF");
+igual("Gantt SJF", gantt(r), [["P0", 0, 6], ["P2", 6, 8], ["P1", 8, 11], ["P3", 11, 15]]);
+r = correr(4);
+igual("Gantt FCFS", gantt(r).map(x => x[0]), ["P0", "P1", "P2", "P3"]);
+
+console.log("Ejemplo 6: prioridades sin desalojo");
+r = correr(5);
+igual("Gantt", gantt(r), [["P2", 0, 1], ["P5", 1, 6], ["P1", 6, 16], ["P3", 16, 18], ["P4", 18, 19]]);
+igual("espera media 8.2 y retorno medio 12", [r.fmtPromedio(r.esperaMedia()), r.fmtPromedio(r.retornoMedio())], ["8.2", "12"]);
+
+console.log("% de uso de la CPU (nuevo)");
+r = correr(4);
+igual("ej.5 FCFS: CPU ocupada 100%", r.usoCpu(), 100);
+// P0 llega en t=2 -> la CPU está ociosa 2 ticks de 8 -> 75%
+{
+  const c = new api.Configuracion(); c.tipoMemoria = "dinamica"; c.memoriaTotal = 100; c.memoriaSO = 20;
+  const rr = simular(c, [new api.Proceso("A", 2, 6, 10)]);
+  igual("2 ticks ociosos de 8 -> 75%", rr.usoCpu(), 75);
+  igual("acumulado en t=1 (ociosa) 0%", rr.historia[1].cpuUsoAcum, 0);
+  igual("acumulado en t=3 (1 de 4 ticks... 2 ocupados de 4) 50%", rr.historia[3].cpuUsoAcum, 50);
+}
+
+console.log("Errores de datos");
+{
+  const c = new api.Configuracion(); c.particiones = [4, 10];
+  let msg = "";
+  try { simular(c, [new api.Proceso("A", 0, 1, 2)]); } catch (e) { msg = e.message; }
+  igual("particiones que no suman", msg, "Las particiones suman 14K, pero deben sumar 30K (memoria total 40K - SO 10K).");
+  c.particiones = [4, 10, 16];
+  igual("proceso demasiado grande se rechaza", simular(c, [new api.Proceso("G", 0, 1, 99)]).procesos[0].estado, "Rechazado");
+}
+
+console.log(`\n${ok} bien, ${mal} mal`);
+process.exit(mal ? 1 : 0);

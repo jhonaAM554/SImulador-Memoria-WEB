@@ -1,0 +1,413 @@
+/*
+ * interfaz.js — la pantalla: conecta el HTML con el motor.
+ *
+ * Flujo:  Datos --[Simular]--> simular() --> Resultado --> Simulación + Resultados
+ *
+ * Toda la simulación se calcula de una vez (Resultado.historia, una foto por
+ * tick). Después la pantalla solo "navega" entre fotos: por eso se puede ir
+ * hacia atrás y saltar a cualquier instante.
+ */
+const $ = id => document.getElementById(id);
+
+const AYUDA_ALGORITMO = {
+  FCFS: "Atiende en orden de llegada. Sin expulsión.",
+  SJF: "Elige el de ráfaga más corta. Sin expulsión.",
+  SRTF: "Como SJF, pero expulsa si llega uno al que le falte menos.",
+  RR: "Turnos de un quantum; el que no termina vuelve al final de la cola.",
+  PRIORIDAD: "Gana el número de prioridad MÁS BAJO.",
+};
+
+// ---------------------------------------------------------------------
+// Estado de la aplicación
+// ---------------------------------------------------------------------
+let procesos = [];        // lo que hay en la tabla de Datos
+let seleccionado = -1;    // fila elegida en la tabla
+let res = null;           // último Resultado
+let colores = {};         // nombre de proceso -> color
+let t = 0;                // instante que se está mirando
+let temporizador = null;  // reproducción automática
+let mapa = null;
+
+// ---------------------------------------------------------------------
+// Utilidades
+// ---------------------------------------------------------------------
+function avisar(titulo, texto) {
+  $("aviso-titulo").textContent = titulo;
+  $("aviso-texto").textContent = texto;
+  $("aviso").showModal();
+}
+
+/** Convierte texto a número (acepta coma decimal). Lanza Error con un mensaje claro. */
+function aNumero(texto, campo, entero = false, vacioOk = false) {
+  texto = String(texto).trim().replace(",", ".");
+  if (texto === "" && vacioOk) return null;
+  const valor = Number(texto);
+  if (texto === "" || Number.isNaN(valor)) throw new Error(`«${campo}»: escribe un número (por ejemplo 4 o 0.3).`);
+  if (entero && !Number.isInteger(valor)) throw new Error(`«${campo}»: debe ser un número entero.`);
+  return valor;
+}
+
+/** Llena un <select> con un diccionario {clave: texto}. */
+function llenarSelect(select, diccionario) {
+  for (const [clave, texto] of Object.entries(diccionario)) select.add(new Option(texto, clave));
+}
+
+function fila(tabla, celdas, clase = "") {
+  const tr = document.createElement("tr");
+  if (clase) tr.className = clase;
+  for (const c of celdas) { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); }
+  tabla.appendChild(tr);
+  return tr;
+}
+
+// ---------------------------------------------------------------------
+// Navegación entre páginas
+// ---------------------------------------------------------------------
+function irA(pagina) {
+  for (const s of document.querySelectorAll(".pagina")) s.hidden = (s.id !== "pag-" + pagina);
+  for (const b of document.querySelectorAll("#menu button")) b.classList.toggle("activo", b.dataset.pagina === pagina);
+  if (pagina === "simulacion" && mapa) mapa.redibujar();
+}
+
+// ---------------------------------------------------------------------
+// PÁGINA DATOS
+// ---------------------------------------------------------------------
+function refrescarTabla() {
+  const cuerpo = document.querySelector("#t-procesos tbody");
+  cuerpo.innerHTML = "";
+  procesos.forEach((p, i) => {
+    const tr = fila(cuerpo, [p.nombre, numero(p.llegada), numero(p.duracion), p.memoria, p.prioridad,
+                             p.base === null ? "-" : p.base], i === seleccionado ? "sel" : "");
+    tr.addEventListener("click", () => seleccionar(i));
+  });
+}
+
+function seleccionar(i) {
+  seleccionado = i;
+  const p = procesos[i];
+  $("f-nombre").value = p.nombre;
+  $("f-llegada").value = numero(p.llegada);
+  $("f-duracion").value = numero(p.duracion);
+  $("f-memoria").value = p.memoria;
+  $("f-prioridad").value = p.prioridad;
+  $("f-base").value = p.base === null ? "" : p.base;
+  refrescarTabla();
+}
+
+function siguienteNombre() {
+  const usados = new Set(procesos.map(p => p.nombre));
+  let n = procesos.length + 1;
+  while (usados.has("P" + n)) n++;
+  return "P" + n;
+}
+
+function limpiarFormulario() {
+  for (const id of ["f-llegada", "f-duracion", "f-memoria", "f-prioridad", "f-base"]) $(id).value = "";
+  $("f-nombre").value = siguienteNombre();
+  seleccionado = -1;
+}
+
+/** Lee el formulario y devuelve un Proceso (o lanza Error). */
+function procesoDelFormulario() {
+  const nombre = $("f-nombre").value.trim();
+  if (!nombre) throw new Error("Escribe el nombre del proceso.");
+  return new Proceso(
+    nombre,
+    aNumero($("f-llegada").value, "Llegada"),
+    aNumero($("f-duracion").value, "Duración"),
+    aNumero($("f-memoria").value, "Memoria", true),
+    aNumero($("f-prioridad").value || "0", "Prioridad", true),
+    aNumero($("f-base").value, "Dir. fija", true, true),
+  );
+}
+
+function agregar() {
+  try {
+    const p = procesoDelFormulario();
+    if (procesos.some(q => q.nombre === p.nombre)) throw new Error(`Ya existe un proceso llamado ${p.nombre}.`);
+    procesos.push(p);
+  } catch (e) { return avisar("Revisa los datos", e.message); }
+  limpiarFormulario(); refrescarTabla();
+}
+
+function actualizar() {
+  if (seleccionado < 0) return avisar("Actualizar", "Primero selecciona un proceso de la tabla.");
+  try {
+    const p = procesoDelFormulario();
+    if (procesos.some((q, i) => i !== seleccionado && q.nombre === p.nombre)) throw new Error(`Ya existe un proceso llamado ${p.nombre}.`);
+    procesos[seleccionado] = p;
+  } catch (e) { return avisar("Revisa los datos", e.message); }
+  refrescarTabla();
+}
+
+function eliminar() {
+  if (seleccionado < 0) return;
+  procesos.splice(seleccionado, 1);
+  limpiarFormulario(); refrescarTabla();
+}
+
+function vaciar() { procesos = []; limpiarFormulario(); refrescarTabla(); }
+
+/** Muestra u oculta las opciones que solo aplican a ciertas elecciones. */
+function actualizarVisibilidad() {
+  const alg = $("c-algoritmo").value;
+  $("ayuda-alg").textContent = AYUDA_ALGORITMO[alg];
+  $("c-quantum-caja").hidden = alg !== "RR";
+  $("c-expulsiva-caja").hidden = alg !== "PRIORIDAD";
+  const ajuste = $("c-ajuste").value;
+  const regla = REGLAS_AJUSTE[ajuste];
+  $("ayuda-ajuste").textContent = regla.charAt(0).toUpperCase() + regla.slice(1) + " de los bloques libres donde el proceso cabe.";
+  const fija = document.querySelector("input[name=tipo]:checked").value === "fija";
+  $("bloque-fijas").hidden = !fija;
+  $("bloque-dinamicas").hidden = fija;
+  actualizarSuma();
+}
+
+/** Avisa en vivo si las particiones suman lo que corresponde. */
+function actualizarSuma() {
+  const caja = $("suma-particiones");
+  try {
+    const total = aNumero($("c-total").value, "total", true);
+    const so = aNumero($("c-so").value, "SO", true);
+    const partes = $("c-particiones").value.split(",").filter(x => x.trim()).map(x => aNumero(x, "partición", true));
+    const suma = partes.reduce((a, b) => a + b, 0), debe = total - so;
+    if (suma === debe) { caja.textContent = `Suman ${suma}K: correcto.`; caja.style.color = TEMA.bien; }
+    else { caja.textContent = `Suman ${suma}K y deben sumar ${debe}K (${total}K - ${so}K).`; caja.style.color = TEMA.mal; }
+  } catch (e) { caja.textContent = ""; }
+}
+
+/** Llena la pantalla con una configuración y unos procesos. */
+function ponerDatos(config, lista, descripcion = "") {
+  procesos = [...lista];
+  $("c-algoritmo").value = config.algoritmo;
+  $("c-quantum").value = numero(config.quantum);
+  $("c-expulsiva").checked = config.expulsiva;
+  $("c-total").value = config.memoriaTotal;
+  $("c-so").value = config.memoriaSO;
+  document.querySelector(`input[name=tipo][value=${config.tipoMemoria}]`).checked = true;
+  $("c-ajuste").value = config.ajuste;
+  $("c-particiones").value = config.particiones.join(", ");
+  document.querySelector(`input[name=cola][value="${config.colaPorParticion ? 1 : 0}"]`).checked = true;
+  $("c-compactar").checked = config.compactar;
+  $("descripcion").textContent = descripcion;
+  limpiarFormulario(); refrescarTabla(); actualizarVisibilidad();
+}
+
+/** Convierte lo que hay en pantalla en {config, lista de procesos}. */
+function leerDatos() {
+  const cfg = new Configuracion();
+  cfg.algoritmo = $("c-algoritmo").value;
+  if (cfg.algoritmo === "RR") cfg.quantum = aNumero($("c-quantum").value, "Quantum");
+  cfg.expulsiva = $("c-expulsiva").checked;
+  cfg.memoriaTotal = aNumero($("c-total").value, "Memoria total", true);
+  cfg.memoriaSO = aNumero($("c-so").value, "Sistema operativo", true);
+  cfg.tipoMemoria = document.querySelector("input[name=tipo]:checked").value;
+  cfg.ajuste = $("c-ajuste").value;
+  if (cfg.tipoMemoria === "fija") {
+    cfg.particiones = $("c-particiones").value.split(",").filter(x => x.trim()).map(x => aNumero(x, "Partición", true));
+  }
+  cfg.colaPorParticion = document.querySelector("input[name=cola]:checked").value === "1";
+  cfg.compactar = $("c-compactar").checked;
+  return { config: cfg, lista: procesos.map(p => p.copia()) };
+}
+
+function cargarEjemploElegido() {
+  const e = cargarEjemplo(Number($("ejemplo").value));
+  ponerDatos(e.config, e.procesos, e.descripcion);
+}
+
+/** Lee los datos, ejecuta el motor y muestra el resultado. */
+function simularAhora() {
+  try {
+    const { config, lista } = leerDatos();
+    res = simular(config, lista);
+  } catch (e) { return avisar("No se puede simular", e.message); }
+  colores = coloresProcesos(res.procesos.map(p => p.nombre));
+  t = 0;
+  mostrarResultados();
+  const cfg = res.config;
+  $("s-resumen").textContent = `${ALGORITMOS[cfg.algoritmo].split(" (")[0]}  ·  ${TIPOS_MEMORIA[cfg.tipoMemoria]}  ·  ` +
+                               `${AJUSTES[cfg.ajuste].split(" (")[0]}  ·  memoria ${cfg.memoriaTotal}K`;
+  $("p-cpu").textContent = ALGORITMOS[cfg.algoritmo].split(" (")[0];
+  $("p-cpu-d").textContent = AYUDA_ALGORITMO[cfg.algoritmo];
+  $("p-mem").textContent = AJUSTES[cfg.ajuste].split(" (")[0];
+  $("p-mem-d").textContent = TIPOS_MEMORIA[cfg.tipoMemoria] + ": " + REGLAS_AJUSTE[cfg.ajuste];
+  $("s-barra").max = Math.max(1, res.totalTicks - 1);
+  irA("simulacion");
+  mapa.mostrar(res, colores);
+  actualizarPantalla();
+  reproducir();          // arranca la reproducción automática
+}
+
+// ---------------------------------------------------------------------
+// PÁGINA SIMULACIÓN
+// ---------------------------------------------------------------------
+function irAlInstante(nuevo, seleccion = null) {
+  if (!res) return;
+  t = Math.max(0, Math.min(res.totalTicks - 1, nuevo));
+  mapa.irA(t, seleccion);
+  actualizarPantalla();
+}
+
+function parar() {
+  clearInterval(temporizador); temporizador = null;
+  $("s-play").innerHTML = "▶ &nbsp;Reproducir";
+}
+function reproducir() {
+  parar();
+  if (!res) return;
+  if (t >= res.totalTicks - 1) irAlInstante(0);
+  $("s-play").textContent = "Pausar";
+  temporizador = setInterval(() => {
+    if (t >= res.totalTicks - 1) return parar();
+    irAlInstante(t + 1);
+  }, 1100 - 100 * Number($("s-vel").value));
+}
+function alternar() { temporizador ? parar() : reproducir(); }
+function mover(delta) { parar(); irAlInstante(t + delta); }
+
+/** Refresca todos los paneles con la foto del instante actual. */
+function actualizarPantalla() {
+  const foto = res.historia[t], ind = foto.ind;
+  $("s-tiempo").textContent = `t = ${res.fmt(t)}`;
+  $("s-barra").value = t;
+
+  // --- memoria (K y %) ---
+  const valores = { ocupado: ind.ocupado, libre: ind.libre, fi: ind.fi, fe: ind.fe };
+  for (const [clave, valor] of Object.entries(valores)) {
+    $(`i-${clave}-k`).textContent = valor + "K";
+    $(`i-${clave}-p`).textContent = pct(ind.pct(valor));
+  }
+  $("i-fe-k").style.color = $("i-fe-p").style.color = ind.fe ? TEMA.mal : TEMA.texto;
+  dibujarBarraMemoria(ind);
+
+  // --- CPU (uso % y colas) ---
+  $("c-pct").textContent = pct(foto.cpuUsoAcum);
+  $("c-estado").textContent = foto.cpu ? "ocupada" : "ociosa";
+  $("c-barra").style.width = foto.cpuUsoAcum + "%";
+  $("e-cpu").textContent = foto.cpu ? `${foto.cpu}  (le faltan ${res.fmt(foto.cpuRestante)})` : "ociosa";
+  $("e-listos").textContent = foto.listos.join(", ") || "-";
+  $("e-espera").textContent = foto.esperando.join(", ") || "-";
+  $("e-fin").textContent = foto.terminados.join(", ") || "-";
+
+  // --- explicación ---
+  const lista = $("explicacion");
+  lista.innerHTML = "";
+  for (const linea of foto.eventos) {
+    const li = document.createElement("li");
+    li.textContent = linea;
+    if (linea.startsWith("CPU:")) li.className = "cpu";
+    else if (linea.startsWith("F. EXTERNA")) li.className = "fe";
+    else if (linea.startsWith("Al final")) li.className = "fin";
+    lista.appendChild(li);
+  }
+}
+
+/** Barrita apilada: ocupado | fragmentación interna | libre. */
+function dibujarBarraMemoria(ind) {
+  const cv = $("barra-mem"), dpr = window.devicePixelRatio || 1;
+  const ancho = cv.clientWidth || 300, alto = 18;
+  cv.width = ancho * dpr; cv.height = alto * dpr;
+  const c = cv.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  let x = 0;
+  for (const [valor, color] of [[ind.ocupado, TEMA.acento], [ind.fi, TEMA.fi], [ind.libre, TEMA.libre]]) {
+    const w = ancho * valor / ind.total;
+    if (w > 0) { c.fillStyle = color; c.fillRect(x, 0, w, alto); }
+    x += w;
+  }
+  c.strokeStyle = TEMA.borde; c.strokeRect(0.5, 0.5, ancho - 1, alto - 1);
+}
+
+// ---------------------------------------------------------------------
+// PÁGINA RESULTADOS
+// ---------------------------------------------------------------------
+function mostrarResultados() {
+  const fmt = r => res.fmt(r);
+  $("r-retorno").textContent = res.fmtPromedio(res.retornoMedio());
+  $("r-espera").textContent = res.fmtPromedio(res.esperaMedia());
+  $("r-total").textContent = fmt(Math.max(0, ...res.terminados.map(p => p.fin)));
+  $("r-cpu").textContent = pct(res.usoCpu());
+  $("r-rechazados").textContent = res.procesos.filter(p => p.estado === RECHAZADO).length;
+
+  const tp = document.querySelector("#r-procesos tbody");
+  tp.innerHTML = "";
+  for (const p of res.procesos) {
+    if (p.estado === RECHAZADO) {
+      fila(tp, [p.nombre, fmt(p.llegadaT), fmt(p.duracionT), p.memoria + "K", "RECHAZADO (no cabe)", "-", "-", "-", "-", "-"], "mala");
+    } else {
+      fila(tp, [p.nombre, fmt(p.llegadaT), fmt(p.duracionT), p.memoria + "K", p.ubicacion,
+                fmt(p.admision), fmt(p.inicio), fmt(p.fin), fmt(p.retorno), fmt(p.espera)]);
+    }
+  }
+  fila(tp, ["PROMEDIO", "", "", "", "", "", "", "", res.fmtPromedio(res.retornoMedio()), res.fmtPromedio(res.esperaMedia())], "total");
+
+  const ti = document.querySelector("#r-instantes tbody");
+  ti.innerHTML = "";
+  for (const f of res.historia) {
+    const i = f.ind;
+    const tr = fila(ti, [fmt(f.t), f.cpu || "-", pct(f.cpuUsoAcum),
+                         i.ocupado + "K", pct(i.pct(i.ocupado)), i.libre + "K", pct(i.pct(i.libre)),
+                         i.fi + "K", pct(i.pct(i.fi)), i.fe + "K", pct(i.pct(i.fe))]);
+    tr.addEventListener("click", () => { irA("simulacion"); parar(); irAlInstante(f.t); });
+  }
+}
+
+// ---------------------------------------------------------------------
+// PÁGINA TEORÍA
+// ---------------------------------------------------------------------
+function construirTeoria() {
+  const caja = $("teoria");
+  let lista = null;
+  for (const [estilo, texto] of TEORIA) {
+    if (estilo === "b") {
+      if (!lista) { lista = document.createElement("ul"); caja.appendChild(lista); }
+      const li = document.createElement("li"); li.textContent = texto; lista.appendChild(li);
+    } else {
+      lista = null;
+      const el = document.createElement(estilo === "p" ? "p" : estilo);
+      el.textContent = texto; caja.appendChild(el);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------
+// Arranque
+// ---------------------------------------------------------------------
+function iniciar() {
+  aplicarTema();
+  llenarSelect($("c-algoritmo"), ALGORITMOS);
+  llenarSelect($("c-ajuste"), AJUSTES);
+  EJEMPLOS.forEach((e, i) => $("ejemplo").add(new Option(e.nombre, i)));
+  construirTeoria();
+  mapa = new MapaMemoria($("lienzo"), $("globo"), (instante, nombre) => { parar(); irAlInstante(instante, nombre); });
+
+  // menú
+  for (const b of document.querySelectorAll("#menu button")) b.addEventListener("click", () => irA(b.dataset.pagina));
+  // datos
+  $("b-cargar").addEventListener("click", cargarEjemploElegido);
+  $("b-simular").addEventListener("click", simularAhora);
+  $("b-agregar").addEventListener("click", agregar);
+  $("b-actualizar").addEventListener("click", actualizar);
+  $("b-eliminar").addEventListener("click", eliminar);
+  $("b-vaciar").addEventListener("click", vaciar);
+  for (const id of ["f-nombre", "f-llegada", "f-duracion", "f-memoria", "f-prioridad", "f-base"]) {
+    $(id).addEventListener("keydown", e => { if (e.key === "Enter") agregar(); });
+  }
+  for (const id of ["c-algoritmo", "c-ajuste"]) $(id).addEventListener("change", actualizarVisibilidad);
+  for (const r of document.querySelectorAll("input[name=tipo]")) r.addEventListener("change", actualizarVisibilidad);
+  for (const id of ["c-total", "c-so", "c-particiones"]) $(id).addEventListener("input", actualizarSuma);
+  $("aviso-cerrar").addEventListener("click", () => $("aviso").close());
+  // simulación
+  $("s-inicio").addEventListener("click", () => { parar(); irAlInstante(0); });
+  $("s-atras").addEventListener("click", () => mover(-1));
+  $("s-play").addEventListener("click", alternar);
+  $("s-paso").addEventListener("click", () => mover(1));
+  $("s-final").addEventListener("click", () => { parar(); if (res) irAlInstante(res.totalTicks - 1); });
+  $("s-barra").addEventListener("input", e => { parar(); irAlInstante(Number(e.target.value)); });
+  $("s-vel").addEventListener("input", () => { if (temporizador) reproducir(); });   // aplica la nueva velocidad
+
+  cargarEjemploElegido();
+  irA("datos");
+}
+iniciar();
