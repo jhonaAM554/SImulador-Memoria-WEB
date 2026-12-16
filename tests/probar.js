@@ -9,8 +9,8 @@ const vm = require("vm");
 // Se juntan los archivos del motor y se ejecutan juntos (igual que hace el navegador).
 const archivos = ["tiempo", "modelos", "algoritmos", "memoria", "motor", "ejemplos"];
 const codigo = archivos.map(a => fs.readFileSync(path.join(__dirname, "..", "js", a + ".js"), "utf8")).join("\n");
-const api = vm.runInNewContext(codigo + "\n({simular, cargarEjemplo, Proceso, Configuracion, pct})", {});
-const { simular, cargarEjemplo } = api;
+const api = vm.runInNewContext(codigo + "\n({simular, vistaInicial, cargarEjemplo, Proceso, Configuracion, pct})", {});
+const { simular, vistaInicial, cargarEjemplo } = api;
 
 let ok = 0, mal = 0;
 function igual(nombre, obtenido, esperado) {
@@ -81,6 +81,12 @@ r = correr(5);
 igual("Gantt", gantt(r), [["P2", 0, 1], ["P5", 1, 6], ["P1", 6, 16], ["P3", 16, 18], ["P4", 18, 19]]);
 igual("espera media 8.2 y retorno medio 12", [r.fmtPromedio(r.esperaMedia()), r.fmtPromedio(r.retornoMedio())], ["8.2", "12"]);
 
+console.log("Tiempo de respuesta (inicio - llegada)");
+r = correr(4);
+igual("FCFS ej.5: 0, 5, 6, 6 (media 4.25)", [r.procesos.map(p => p.respuesta), r.fmtPromedio(r.respuestaMedia())], [[0, 5, 6, 6], "4.25"]);
+r = correr(4, c => c.algoritmo = "SRTF");
+igual("SRTF ej.5: 0, 0, 1, 1", r.procesos.map(p => p.respuesta), [0, 0, 1, 1]);
+
 console.log("% de uso de la CPU (nuevo)");
 r = correr(4);
 igual("ej.5 FCFS: CPU ocupada 100%", r.usoCpu(), 100);
@@ -101,6 +107,14 @@ console.log("Errores de datos");
   igual("particiones que no suman", msg, "Las particiones suman 14K, pero deben sumar 30K (memoria total 40K - SO 10K).");
   c.particiones = [4, 10, 16];
   igual("proceso demasiado grande se rechaza", simular(c, [new api.Proceso("G", 0, 1, 99)]).procesos[0].estado, "Rechazado");
+}
+
+console.log("Vista inicial (después de Cargar, antes de Simular)");
+{
+  const f = vistaInicial(cargarEjemplo(0).config).historia[0];
+  igual("fijas: solo el SO ocupado (K)", K(f), [10, 30, 0, 0]);
+  const g = vistaInicial(cargarEjemplo(3).config).historia[0];
+  igual("dinámicas: SO 10K y 80K libres", K(g), [10, 80, 0, 0]);
 }
 
 console.log(`\n${ok} bien, ${mal} mal`);

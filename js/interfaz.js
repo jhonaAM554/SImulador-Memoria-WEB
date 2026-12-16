@@ -211,38 +211,56 @@ function leerDatos() {
   return { config: cfg, lista: procesos.map(p => p.copia()) };
 }
 
-/** Carga un ejemplo de clase en Datos y VACÍA Simulación y Resultados:
- *  así nunca queda a la vista la simulación anterior. La nueva se calcula
- *  recién al pulsar «Simular». */
+/** Carga un ejemplo de clase en Datos y deja Simulación y Resultados "sin estrenar":
+ *  Simulación muestra solo la memoria vacía (sistema operativo + particiones) con sus
+ *  cuadros en el estado inicial, y Resultados queda vacío. Nunca queda a la vista la
+ *  simulación anterior; la nueva se calcula recién al pulsar «Simular». */
 function cargarEjemploElegido() {
   const e = cargarEjemplo(Number($("ejemplo").value));
   ponerDatos(e.config, e.procesos, e.descripcion);
   limpiarSimulacion();
 }
 
-/** Deja las páginas Simulación y Resultados como al abrir la app (vacías). */
+/** Deja Simulación y Resultados como "sin estrenar" (ver cargarEjemploElegido). */
 function limpiarSimulacion() {
   parar();
   res = null; t = 0;
-  // --- Simulación ---
-  $("s-tiempo").textContent = "t = 0";
   $("s-barra").max = 1; $("s-barra").value = 0;
-  $("s-resumen").textContent = "";
-  for (const id of ["p-cpu", "p-cpu-d", "p-mem", "p-mem-d"]) $(id).textContent = "";
-  for (const clave of ["ocupado", "libre", "fi", "fe"]) {
-    $(`i-${clave}-k`).textContent = "-"; $(`i-${clave}-p`).textContent = "-";
-  }
-  $("i-fe-k").style.color = $("i-fe-p").style.color = "";
-  const barra = $("barra-mem");
-  barra.getContext("2d").clearRect(0, 0, barra.width, barra.height);
-  $("c-pct").textContent = "-"; $("c-estado").textContent = "-"; $("c-barra").style.width = "0%";
-  for (const id of ["e-cpu", "e-listos", "e-espera", "e-fin"]) $(id).textContent = "-";
-  $("explicacion").innerHTML = "";
-  mapa.mostrar(null, null);          // vuelve el cartel «Pulsa «Simular»…»
-  // --- Resultados ---
+
+  // --- Resultados: todo vacío ---
   for (const id of ["r-retorno", "r-espera", "r-total", "r-cpu", "r-rechazados"]) $(id).textContent = "-";
   document.querySelector("#r-procesos tbody").innerHTML = "";
   document.querySelector("#r-instantes tbody").innerHTML = "";
+
+  // --- Simulación: memoria vacía con la configuración de la pantalla ---
+  let vista = null;
+  try { vista = vistaInicial(leerDatos().config); } catch (e) { /* configuración incompleta: queda el cartel */ }
+  if (!vista) {
+    $("s-tiempo").textContent = "t = 0"; $("s-resumen").textContent = "";
+    for (const id of ["p-cpu", "p-cpu-d", "p-mem", "p-mem-d"]) $(id).textContent = "";
+    for (const clave of ["ocupado", "libre", "fi", "fe"]) $(`i-${clave}-k`).textContent = $(`i-${clave}-p`).textContent = "-";
+    $("c-pct").textContent = $("c-estado").textContent = "-"; $("c-barra").style.width = "0%";
+    for (const id of ["e-cpu", "e-listos", "e-espera", "e-fin"]) $(id).textContent = "-";
+    $("explicacion").innerHTML = "";
+    const barra = $("barra-mem");
+    barra.getContext("2d").clearRect(0, 0, barra.width, barra.height);
+    mapa.mostrar(null, null);
+    return;
+  }
+  rotularPolitica(vista.config);
+  mapa.mostrar(vista, {});
+  actualizarPantalla(vista);
+  $("c-estado").textContent = $("e-cpu").textContent = "-";   // todavía no hay CPU que mostrar
+}
+
+/** Texto de la cabecera y de la tabla «Política» según la configuración. */
+function rotularPolitica(cfg) {
+  $("s-resumen").textContent = `${ALGORITMOS[cfg.algoritmo].split(" (")[0]}  ·  ${TIPOS_MEMORIA[cfg.tipoMemoria]}  ·  ` +
+                               `${AJUSTES[cfg.ajuste].split(" (")[0]}  ·  memoria ${cfg.memoriaTotal}K`;
+  $("p-cpu").textContent = ALGORITMOS[cfg.algoritmo].split(" (")[0];
+  $("p-cpu-d").textContent = AYUDA_ALGORITMO[cfg.algoritmo];
+  $("p-mem").textContent = AJUSTES[cfg.ajuste].split(" (")[0];
+  $("p-mem-d").textContent = TIPOS_MEMORIA[cfg.tipoMemoria] + ": " + REGLAS_AJUSTE[cfg.ajuste];
 }
 
 /** Lee los datos, ejecuta el motor y muestra el resultado. */
@@ -254,13 +272,7 @@ function simularAhora() {
   colores = coloresProcesos(res.procesos.map(p => p.nombre));
   t = 0;
   mostrarResultados();
-  const cfg = res.config;
-  $("s-resumen").textContent = `${ALGORITMOS[cfg.algoritmo].split(" (")[0]}  ·  ${TIPOS_MEMORIA[cfg.tipoMemoria]}  ·  ` +
-                               `${AJUSTES[cfg.ajuste].split(" (")[0]}  ·  memoria ${cfg.memoriaTotal}K`;
-  $("p-cpu").textContent = ALGORITMOS[cfg.algoritmo].split(" (")[0];
-  $("p-cpu-d").textContent = AYUDA_ALGORITMO[cfg.algoritmo];
-  $("p-mem").textContent = AJUSTES[cfg.ajuste].split(" (")[0];
-  $("p-mem-d").textContent = TIPOS_MEMORIA[cfg.tipoMemoria] + ": " + REGLAS_AJUSTE[cfg.ajuste];
+  rotularPolitica(res.config);
   $("s-barra").max = Math.max(1, res.totalTicks - 1);
   irA("simulacion");
   mapa.mostrar(res, colores);
@@ -296,9 +308,9 @@ function alternar() { temporizador ? parar() : reproducir(); }
 function mover(delta) { parar(); irAlInstante(t + delta); }
 
 /** Refresca todos los paneles con la foto del instante actual. */
-function actualizarPantalla() {
-  const foto = res.historia[t], ind = foto.ind;
-  $("s-tiempo").textContent = `t = ${res.fmt(t)}`;
+function actualizarPantalla(r = res) {
+  const foto = r.historia[t], ind = foto.ind;
+  $("s-tiempo").textContent = `t = ${r.fmt(t)}`;
   $("s-barra").value = t;
 
   // --- memoria (K y %) ---
@@ -314,7 +326,7 @@ function actualizarPantalla() {
   $("c-pct").textContent = pct(foto.cpuUsoAcum);
   $("c-estado").textContent = foto.cpu ? "ocupada" : "ociosa";
   $("c-barra").style.width = foto.cpuUsoAcum + "%";
-  $("e-cpu").textContent = foto.cpu ? `${foto.cpu}  (le faltan ${res.fmt(foto.cpuRestante)})` : "ociosa";
+  $("e-cpu").textContent = foto.cpu ? `${foto.cpu}  (le faltan ${r.fmt(foto.cpuRestante)})` : "ociosa";
   $("e-listos").textContent = foto.listos.join(", ") || "-";
   $("e-espera").textContent = foto.esperando.join(", ") || "-";
   $("e-fin").textContent = foto.terminados.join(", ") || "-";

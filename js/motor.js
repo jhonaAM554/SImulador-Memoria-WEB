@@ -37,6 +37,10 @@ class Resultado {
     const t = this.terminados;
     return t.length ? t.reduce((s, p) => s + p.espera, 0) / t.length : null;
   }
+  respuestaMedia() {
+    const t = this.terminados;
+    return t.length ? t.reduce((s, p) => s + p.respuesta, 0) / t.length : null;
+  }
   fmtPromedio(ticks) { return ticks === null ? "-" : formatearPromedio(ticks, this.escala); }
 
   /** % DE USO DE LA CPU = ticks con algún proceso en CPU / ticks totales x 100. */
@@ -136,6 +140,17 @@ function simular(config, procesos) {
     t += 1;
   }
   return new Resultado(config, procs, historia, escala);
+}
+
+/** Estado inicial de la memoria, SIN procesos: solo el sistema operativo y las particiones
+ *  vacías. Es lo que se ve en «Simulación» después de cargar un ejemplo y antes de pulsar
+ *  «Simular». No ejecuta nada: solo toma una foto del instante 0. */
+function vistaInicial(config) {
+  const errores = validarConfig(config);
+  if (errores.length) throw new ErrorSimulacion(errores.join("\n"));
+  const gestor = crearGestor(config);
+  const foto = tomarFoto(0, gestor, [], null, ["Memoria vacía: solo está el sistema operativo. Pulsa «Simular»."], 0);
+  return new Resultado(config, [], [foto], 1);
 }
 
 function tomarFoto(t, gestor, procs, elegido, eventos, usoAcum) {
