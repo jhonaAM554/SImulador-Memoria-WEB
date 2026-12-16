@@ -211,19 +211,42 @@ function leerDatos() {
   return { config: cfg, lista: procesos.map(p => p.copia()) };
 }
 
-/** Carga un ejemplo de clase y deja Simulación y Resultados al día
- *  (sin cambiar de página): así nunca queda a la vista la simulación anterior. */
+/** Carga un ejemplo de clase en Datos y VACÍA Simulación y Resultados:
+ *  así nunca queda a la vista la simulación anterior. La nueva se calcula
+ *  recién al pulsar «Simular». */
 function cargarEjemploElegido() {
   const e = cargarEjemplo(Number($("ejemplo").value));
   ponerDatos(e.config, e.procesos, e.descripcion);
-  simularAhora(false);
+  limpiarSimulacion();
 }
 
-/** Lee los datos, ejecuta el motor y muestra el resultado.
- *  irAPagina = true  -> botón «Simular»: salta a Simulación y reproduce.
- *  irAPagina = false -> al cargar un ejemplo: solo refresca, en silencio. */
-function simularAhora(irAPagina = true) {
+/** Deja las páginas Simulación y Resultados como al abrir la app (vacías). */
+function limpiarSimulacion() {
   parar();
+  res = null; t = 0;
+  // --- Simulación ---
+  $("s-tiempo").textContent = "t = 0";
+  $("s-barra").max = 1; $("s-barra").value = 0;
+  $("s-resumen").textContent = "";
+  for (const id of ["p-cpu", "p-cpu-d", "p-mem", "p-mem-d"]) $(id).textContent = "";
+  for (const clave of ["ocupado", "libre", "fi", "fe"]) {
+    $(`i-${clave}-k`).textContent = "-"; $(`i-${clave}-p`).textContent = "-";
+  }
+  $("i-fe-k").style.color = $("i-fe-p").style.color = "";
+  const barra = $("barra-mem");
+  barra.getContext("2d").clearRect(0, 0, barra.width, barra.height);
+  $("c-pct").textContent = "-"; $("c-estado").textContent = "-"; $("c-barra").style.width = "0%";
+  for (const id of ["e-cpu", "e-listos", "e-espera", "e-fin"]) $(id).textContent = "-";
+  $("explicacion").innerHTML = "";
+  mapa.mostrar(null, null);          // vuelve el cartel «Pulsa «Simular»…»
+  // --- Resultados ---
+  for (const id of ["r-retorno", "r-espera", "r-total", "r-cpu", "r-rechazados"]) $(id).textContent = "-";
+  document.querySelector("#r-procesos tbody").innerHTML = "";
+  document.querySelector("#r-instantes tbody").innerHTML = "";
+}
+
+/** Lee los datos, ejecuta el motor y muestra el resultado. */
+function simularAhora() {
   try {
     const { config, lista } = leerDatos();
     res = simular(config, lista);
@@ -239,10 +262,10 @@ function simularAhora(irAPagina = true) {
   $("p-mem").textContent = AJUSTES[cfg.ajuste].split(" (")[0];
   $("p-mem-d").textContent = TIPOS_MEMORIA[cfg.tipoMemoria] + ": " + REGLAS_AJUSTE[cfg.ajuste];
   $("s-barra").max = Math.max(1, res.totalTicks - 1);
-  if (irAPagina) irA("simulacion");
+  irA("simulacion");
   mapa.mostrar(res, colores);
   actualizarPantalla();
-  if (irAPagina) reproducir();      // arranca la reproducción automática
+  reproducir();          // arranca la reproducción automática
 }
 
 // ---------------------------------------------------------------------
@@ -392,7 +415,7 @@ function iniciar() {
   for (const b of document.querySelectorAll("#menu button")) b.addEventListener("click", () => irA(b.dataset.pagina));
   // datos
   $("b-cargar").addEventListener("click", cargarEjemploElegido);
-  $("b-simular").addEventListener("click", () => simularAhora(true));
+  $("b-simular").addEventListener("click", simularAhora);
   $("b-agregar").addEventListener("click", agregar);
   $("b-actualizar").addEventListener("click", actualizar);
   $("b-eliminar").addEventListener("click", eliminar);
