@@ -211,13 +211,19 @@ function leerDatos() {
   return { config: cfg, lista: procesos.map(p => p.copia()) };
 }
 
+/** Carga un ejemplo de clase y deja Simulación y Resultados al día
+ *  (sin cambiar de página): así nunca queda a la vista la simulación anterior. */
 function cargarEjemploElegido() {
   const e = cargarEjemplo(Number($("ejemplo").value));
   ponerDatos(e.config, e.procesos, e.descripcion);
+  simularAhora(false);
 }
 
-/** Lee los datos, ejecuta el motor y muestra el resultado. */
-function simularAhora() {
+/** Lee los datos, ejecuta el motor y muestra el resultado.
+ *  irAPagina = true  -> botón «Simular»: salta a Simulación y reproduce.
+ *  irAPagina = false -> al cargar un ejemplo: solo refresca, en silencio. */
+function simularAhora(irAPagina = true) {
+  parar();
   try {
     const { config, lista } = leerDatos();
     res = simular(config, lista);
@@ -233,10 +239,10 @@ function simularAhora() {
   $("p-mem").textContent = AJUSTES[cfg.ajuste].split(" (")[0];
   $("p-mem-d").textContent = TIPOS_MEMORIA[cfg.tipoMemoria] + ": " + REGLAS_AJUSTE[cfg.ajuste];
   $("s-barra").max = Math.max(1, res.totalTicks - 1);
-  irA("simulacion");
+  if (irAPagina) irA("simulacion");
   mapa.mostrar(res, colores);
   actualizarPantalla();
-  reproducir();          // arranca la reproducción automática
+  if (irAPagina) reproducir();      // arranca la reproducción automática
 }
 
 // ---------------------------------------------------------------------
@@ -334,13 +340,13 @@ function mostrarResultados() {
   tp.innerHTML = "";
   for (const p of res.procesos) {
     if (p.estado === RECHAZADO) {
-      fila(tp, [p.nombre, fmt(p.llegadaT), fmt(p.duracionT), p.memoria + "K", "RECHAZADO (no cabe)", "-", "-", "-", "-", "-"], "mala");
+      fila(tp, [p.nombre, fmt(p.llegadaT), fmt(p.duracionT), p.memoria + "K", "RECHAZADO (no cabe)", "-", "-", "-", "-", "-", "-"], "mala");
     } else {
       fila(tp, [p.nombre, fmt(p.llegadaT), fmt(p.duracionT), p.memoria + "K", p.ubicacion,
-                fmt(p.admision), fmt(p.inicio), fmt(p.fin), fmt(p.retorno), fmt(p.espera)]);
+                fmt(p.admision), fmt(p.inicio), fmt(p.fin), fmt(p.retorno), fmt(p.espera), fmt(p.respuesta)]);
     }
   }
-  fila(tp, ["PROMEDIO", "", "", "", "", "", "", "", res.fmtPromedio(res.retornoMedio()), res.fmtPromedio(res.esperaMedia())], "total");
+  fila(tp, ["PROMEDIO", "", "", "", "", "", "", "", res.fmtPromedio(res.retornoMedio()), res.fmtPromedio(res.esperaMedia()), res.fmtPromedio(res.respuestaMedia())], "total");
 
   const ti = document.querySelector("#r-instantes tbody");
   ti.innerHTML = "";
@@ -386,7 +392,7 @@ function iniciar() {
   for (const b of document.querySelectorAll("#menu button")) b.addEventListener("click", () => irA(b.dataset.pagina));
   // datos
   $("b-cargar").addEventListener("click", cargarEjemploElegido);
-  $("b-simular").addEventListener("click", simularAhora);
+  $("b-simular").addEventListener("click", () => simularAhora(true));
   $("b-agregar").addEventListener("click", agregar);
   $("b-actualizar").addEventListener("click", actualizar);
   $("b-eliminar").addEventListener("click", eliminar);
