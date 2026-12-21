@@ -175,13 +175,9 @@ function actualizarVisibilidad() {
   const ajuste = $("c-ajuste").value;
   const regla = REGLAS_AJUSTE[ajuste];
   $("ayuda-ajuste").textContent = regla.charAt(0).toUpperCase() + regla.slice(1) + " de los bloques libres donde el proceso cabe.";
-  const tipo = document.querySelector("input[name=tipo]:checked").value;
-  $("bloque-fijas").hidden = tipo !== "fija";
-  $("bloque-dinamicas").hidden = tipo !== "dinamica";
-  $("bloque-paginas").hidden = tipo !== "paginada";
-  $("bloque-ajuste").hidden = tipo === "paginada";      // con paginación no hay ajuste: cualquier marco libre sirve
-  $("ayuda-paginas").textContent = "La memoria se parte en marcos de este tamaño y cada proceso en páginas del mismo tamaño. " +
-    "Las páginas pueden ir a marcos NO contiguos, así que no hay fragmentación externa; solo sobra espacio en la última página (F.I.).";
+  const fija = document.querySelector("input[name=tipo]:checked").value === "fija";
+  $("bloque-fijas").hidden = !fija;
+  $("bloque-dinamicas").hidden = fija;
   actualizarSuma();
 }
 
@@ -211,7 +207,6 @@ function ponerDatos(config, lista, descripcion = "") {
   $("c-particiones").value = config.particiones.join(", ");
   document.querySelector(`input[name=cola][value="${config.colaPorParticion ? 1 : 0}"]`).checked = true;
   $("c-compactar").checked = config.compactar;
-  $("c-pagina").value = config.tamPagina;
   $("descripcion").textContent = descripcion;
   limpiarFormulario(); refrescarTabla(); actualizarVisibilidad();
 }
@@ -231,7 +226,6 @@ function leerDatos() {
   }
   cfg.colaPorParticion = document.querySelector("input[name=cola]:checked").value === "1";
   cfg.compactar = $("c-compactar").checked;
-  if (cfg.tipoMemoria === "paginada") cfg.tamPagina = aNumero($("c-pagina").value, "Tamaño de página", true);
   return { config: cfg, lista: procesos.map(p => p.copia()) };
 }
 
@@ -266,7 +260,7 @@ function limpiarSimulacion() {
     for (const clave of ["ocupado", "libre", "fi", "fe"]) $(`i-${clave}-k`).textContent = $(`i-${clave}-p`).textContent = "-";
     $("c-pct").textContent = $("c-estado").textContent = "-"; $("c-barra").style.width = "0%";
     for (const id of ["e-cpu", "e-listos", "e-espera", "e-fin"]) $(id).textContent = "-";
-    $("explicacion").innerHTML = ""; $("tarjeta-tabla-pag").hidden = true;
+    $("explicacion").innerHTML = "";
     const barra = $("barra-mem");
     barra.getContext("2d").clearRect(0, 0, barra.width, barra.height);
     mapa.mostrar(null, null);
@@ -280,14 +274,6 @@ function limpiarSimulacion() {
 
 /** Texto de la cabecera y de la tabla «Política» según la configuración. */
 function rotularPolitica(cfg) {
-  if (cfg.tipoMemoria === "paginada") {
-    $("s-resumen").textContent = `${ALGORITMOS[cfg.algoritmo].split(" (")[0]}  ·  Paginación (marcos de ${cfg.tamPagina}K)  ·  memoria ${cfg.memoriaTotal}K`;
-    $("p-cpu").textContent = ALGORITMOS[cfg.algoritmo].split(" (")[0];
-    $("p-cpu-d").textContent = AYUDA_ALGORITMO[cfg.algoritmo];
-    $("p-mem").textContent = "Paginación";
-    $("p-mem-d").textContent = `Marcos y páginas de ${cfg.tamPagina}K: un proceso entra cuando hay tantos marcos libres como páginas necesita. No hay fragmentación externa.`;
-    return;
-  }
   $("s-resumen").textContent = `${ALGORITMOS[cfg.algoritmo].split(" (")[0]}  ·  ${TIPOS_MEMORIA[cfg.tipoMemoria]}  ·  ` +
                                `${AJUSTES[cfg.ajuste].split(" (")[0]}  ·  memoria ${cfg.memoriaTotal}K`;
   $("p-cpu").textContent = ALGORITMOS[cfg.algoritmo].split(" (")[0];
@@ -367,17 +353,6 @@ function actualizarPantalla(r = res) {
   $("e-espera").textContent = foto.esperando.join(", ") || "-";
   $("e-fin").textContent = foto.terminados.join(", ") || "-";
 
-  // --- tabla de páginas (solo con paginación) ---
-  const paginada = r.config.tipoMemoria === "paginada";
-  $("tarjeta-tabla-pag").hidden = !paginada;
-  if (paginada) {
-    const tb = document.querySelector("#t-paginas tbody");
-    tb.innerHTML = "";
-    const marcos = foto.bloques.filter(b => b.proceso).sort((a, b) => a.proceso.localeCompare(b.proceso, "es", { numeric: true }) || a.pagina - b.pagina);
-    for (const b of marcos) fila(tb, [b.proceso, b.pagina, b.inicio / b.tam, `${b.inicio}K`]);
-    if (marcos.length === 0) fila(tb, ["-", "-", "-", "-"]);
-  }
-
   // --- explicación ---
   const lista = $("explicacion");
   lista.innerHTML = "";
@@ -443,7 +418,6 @@ function mostrarResultados() {
 
 /** Simula con los 3 ajustes y rellena los textos y la tabla de la comparación. */
 function prepararComparacion(config, lista) {
-  if (config.tipoMemoria === "paginada") { comparacion = null; $("comparacion").hidden = true; return; }   // sin ajuste que comparar
   try { comparacion = compararAjustes(config, lista); comparacion.actual = config.ajuste; }
   catch (e) { comparacion = null; }
   $("comparacion").hidden = !comparacion;
@@ -496,7 +470,6 @@ function iniciar() {
   llenarSelect($("c-ajuste"), AJUSTES);
   EJEMPLOS.forEach((e, i) => $("ejemplo").add(new Option(e.nombre, i)));
   construirTeoria();
-  iniciarPaginacion();
   mapa = new MapaMemoria($("lienzo"), $("globo"), (instante, nombre) => { parar(); irAlInstante(instante, nombre); });
 
   // menú

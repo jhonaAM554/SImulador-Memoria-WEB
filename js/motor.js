@@ -83,7 +83,6 @@ function simular(config, procesos) {
     // 1. liberar la memoria de los que terminaron
     for (const p of porLiberar) {
       const [inicio, tam] = gestor.liberar(p);
-      if (config.tipoMemoria === "paginada") { eventos.push(gestor.notaLiberacion); continue; }
       const hueco = gestor.bloqueEn(inicio);
       let nota = "";
       if (config.tipoMemoria === "dinamica" && hueco.tam > tam) {
@@ -163,7 +162,6 @@ function tomarFoto(t, gestor, procs, elegido, eventos, usoAcum) {
       inicio: b.inicio, tam: b.tam, fin: b.fin,
       proceso: b.proceso ? b.proceso.nombre : null,
       usado: b.usado,
-      pagina: b.pagina ?? null,          // solo paginación: número de página que guarda el marco
       fe: hayFE && b.libre,
     });
   }

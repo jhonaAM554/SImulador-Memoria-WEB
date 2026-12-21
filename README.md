@@ -55,21 +55,11 @@ https://TU-USUARIO.github.io/NOMBRE-DEL-REPOSITORIO/
 | `js/motor.js` | El reloj: los 6 pasos de cada instante y el % de CPU | `simulacion/motor.py` |
 | `js/comparar.js` | Simula con primer/mejor/peor ajuste y dibuja las barras de comparación | — |
 | `js/importar.js` | Lee procesos desde CSV / TXT / Excel (.xlsx), sin librerías | — |
-| `js/paginacion.js` | Paginación (sesión 6): cálculos (páginas, traducción de direcciones, TLB) y la pestaña «Paginación» | — |
-| `js/ejemplos.js` | Los 7 ejemplos de clase (el 7 es de paginación) | `interfaz/ejemplos.py` |
+| `js/ejemplos.js` | Los 6 ejemplos de clase | `interfaz/ejemplos.py` |
 | `js/teoria.js` | El texto de la pestaña Teoría | `interfaz/pagina_teoria.py` |
 | `js/mapa.js` | Dibuja el mapa de memoria y el diagrama de Gantt | `visualizacion/mapa.py` |
 | `js/interfaz.js` | Conecta los botones y paneles con el motor | `interfaz/ventana_memoria.py` |
 | `tests/probar.js` | Pruebas del motor con los resultados de los talleres | `tests/` |
-
-## Paginación (sesión 6)
-
-- **En la simulación:** en *Datos* elige «Paginación» y el tamaño de página (la memoria total y la del SO deben ser múltiplos). Cada proceso se parte en páginas y
-  entra cuando hay tantos marcos libres como páginas necesita, en marcos que pueden NO ser contiguos (`class Paginacion` en `js/memoria.js`).
-  No hay fragmentación externa; la F.I. es lo que sobra en la última página. El mapa muestra los marcos y la pestaña *Simulación* la tabla de páginas de cada instante.
-  El ejemplo 7 usa los datos de la Actividad 3.
-- **Pestaña «Paginación»:** páginas por proceso (Actividades 1-3), traductor de direcciones con bit de validez y fallo de página (Actividad 4 y Talleres 1-2) y
-  tiempo efectivo de acceso con TLB (Talleres 3 y 4).
 
 ## Cómo se calcula el % de uso de la CPU
 `Uso de CPU = instantes en que algún proceso usó la CPU ÷ instantes totales × 100`.

@@ -7,12 +7,11 @@ const path = require("path");
 const vm = require("vm");
 
 // Se juntan los archivos del motor y se ejecutan juntos (igual que hace el navegador).
-const archivos = ["tiempo", "modelos", "algoritmos", "memoria", "motor", "importar", "comparar", "paginacion", "ejemplos"];
+const archivos = ["tiempo", "modelos", "algoritmos", "memoria", "motor", "importar", "comparar", "ejemplos"];
 const codigo = archivos.map(a => fs.readFileSync(path.join(__dirname, "..", "js", a + ".js"), "utf8")).join("\n");
-const api = vm.runInNewContext(codigo + "\n({simular, vistaInicial, cargarEjemplo, Proceso, Configuracion, pct, leerTablaCSV, leerTablaXLSX, procesosDeTabla, compararAjustes, datosPaginas, traducirDireccion, tiempoEfectivo, aciertoMinimo, fallosMaximos, bitsPara})",
+const api = vm.runInNewContext(codigo + "\n({simular, vistaInicial, cargarEjemplo, Proceso, Configuracion, pct, leerTablaCSV, leerTablaXLSX, procesosDeTabla, compararAjustes})",
   { TextDecoder, DecompressionStream, Blob, Response });
-const { simular, vistaInicial, cargarEjemplo, leerTablaCSV, leerTablaXLSX, procesosDeTabla, compararAjustes,
-        datosPaginas, traducirDireccion, tiempoEfectivo, aciertoMinimo, fallosMaximos, bitsPara } = api;
+const { simular, vistaInicial, cargarEjemplo, leerTablaCSV, leerTablaXLSX, procesosDeTabla, compararAjustes } = api;
 
 let ok = 0, mal = 0;
 function igual(nombre, obtenido, esperado) {
@@ -131,49 +130,6 @@ console.log("Comparación de ajustes");
   f = resumen(1);
   const dirP1 = x => x.ubicaciones.find(u => u[0] === "P1")[1].match(/\d+K/)[0];
   igual("dinámicas 170K: dirección de P1 con cada ajuste", f.map(dirP1), ["40K", "86K", "147K"]);
-}
-
-// --- Paginación (sesión 6) ---
-{
-  console.log("Paginación: cálculos de las actividades");
-  const redondea = (x, d = 4) => Math.round(x * 10 ** d) / 10 ** d;
-  igual("Actividad 1: 18K con páginas de 4K", (d => [d.paginas, d.ultimaUsa, d.fi, d.asignada])(datosPaginas(18, 4)), [5, 2, 2, 20]);
-  igual("Actividad 2: 10K con páginas de 1K", (d => [d.paginas, d.fi, d.bytes])(datosPaginas(10, 1)), [10, 0, 10240]);
-  igual("Actividad 3: F.I. de P1..P4 (7,10,17,25 con 4K)", [7, 10, 17, 25].map(m => datosPaginas(m, 4).fi), [1, 2, 3, 3]);
-  igual("Actividad 3: páginas de P1..P4", [7, 10, 17, 25].map(m => datosPaginas(m, 4).paginas), [2, 3, 5, 7]);
-  const tabla = [10, 3, 12, 5, 7, 1].map(m => ({ marco: m, valida: true }));
-  igual("Actividad 4: 500, 2500, 4500, 7500, 10500", [500, 2500, 4500, 7500, 10500].map(d => traducirDireccion(d, 2048, tabla).fisica),
-        [20980, 6596, 24980, 11596, 2308]);
-  igual("Actividad 4: dirección fuera del espacio lógico", traducirDireccion(13000, 2048, tabla).estado, "error");
-  igual("Actividad 4: bits (6 páginas, 2K de página)", [bitsPara(6), bitsPara(2048), bitsPara(6 * 2048)], [3, 11, 14]);
-  igual("Slide: página 3 en marco 6, desplazamiento 200 (1024 B)", traducirDireccion(3 * 1024 + 200, 1024, [0, 0, 0, 6].map(m => ({ marco: m, valida: true }))).fisica, 6344);
-  igual("Slide: página 2 en marco 7, desplazamiento 100", traducirDireccion(2 * 1024 + 100, 1024, [0, 0, 7].map(m => ({ marco: m, valida: true }))).fisica, 7268);
-  const demanda = [[3, 1], [4, 1], [3, 0], [4, 0], [1, 0], [3, 0], [4, 0], [8, 1], [1, 0], [3, 0]].map(([marco, v]) => ({ marco, valida: !!v }));
-  igual("Taller 2: 1000, 3500, 8000, 19500", [1000, 3500, 8000, 19500].map(d => { const t = traducirDireccion(d, 2048, demanda); return t.estado === "ok" ? t.fisica : t.estado; }),
-        [7144, 9644, "fallo", "fallo"]);
-  igual("Taller 3: aciertos mínimos de TLB", aciertoMinimo({ mem: 80, tlb: 10, niveles: 1 }, 100), 0.875);
-  igual("Taller 3: tasa máxima de fallos (hit 90%, disco 10 ms, 200 ns)", redondea(fallosMaximos({ mem: 80, tlb: 10, hit: 0.9, niveles: 1, fallo: 10e6 }, 200) * 1e5, 3), 1.02);
-  const t4 = { mem: 80, tlb: 10, hit: 0.95, niveles: 2, p: 1e-6, fallo: 20e6 };
-  igual("Taller 4: (a) sin fallos y (b) con 1 fallo por millón (≈118 ns)", [redondea(tiempoEfectivo(t4).normal, 2), redondea(tiempoEfectivo(t4).conFallos, 2)], [98, 118]);
-  igual("Taller 4: (c) tasa de fallos máxima < 100 ns", redondea(fallosMaximos(t4, 100) * 1e7, 2), 1);
-
-  console.log("Paginación: dentro de la simulación (ejemplo 7)");
-  r = correr(6);
-  const ind = i => K(r.historia[i]);
-  igual("t=0: ocupado, libre, F.I., F.E.", ind(0), [50, 8, 6, 0]);
-  igual("nunca hay fragmentación externa", r.historia.every(f => f.ind.fe === 0), true);
-  igual("en todo instante ocupado + libre + F.I. = 64", r.historia.every(f => f.ind.ocupado + f.ind.libre + f.ind.fi === 64), true);
-  igual("P4 espera a que terminen P1 y P2 y entra en el t=5", r.procesos.find(p => p.nombre === "P4").admision, 5);
-  igual("P4 usa marcos no contiguos", ubic(r, "P4"), "7 marcos: 4, 5, 6, 7, 8, 14, 15");
-  igual("F.I. total con los 4 procesos = 9K", [7, 10, 17, 25].reduce((a, m) => a + datosPaginas(m, 4).fi, 0), 9);
-  igual("proceso más grande que la memoria libre: rechazado", (() => {
-    const { config, procesos } = cargarEjemplo(6); procesos[3].memoria = 60;
-    return simular(config, procesos).procesos.find(p => p.nombre === "P4").estado;
-  })(), "Rechazado");
-  igual("memoria no múltiplo de la página: error", (() => {
-    const { config, procesos } = cargarEjemplo(6); config.tamPagina = 5;
-    try { simular(config, procesos); return "sin error"; } catch (e) { return e.message.includes("múltiplos"); }
-  })(), true);
 }
 
 // --- Importar archivos (CSV y Excel) ---

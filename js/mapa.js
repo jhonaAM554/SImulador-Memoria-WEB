@@ -18,7 +18,7 @@ const ALTO_GANTT = 56, ALTO_EJE = 26, ALTO_LEYENDA = 30, SEPARACION = 40;
  * Un bloque que se mantiene igual durante varios ticks seguidos se dibuja como
  * UN solo rectángulo ancho (como en el taller en Excel).
  * Devuelve {procesos, libres, cpu}:
- *    procesos: [{inicio, tam, nombre, usado, pagina, t0, t1}, ...]   (pagina solo con paginación)
+ *    procesos: [{inicio, tam, nombre, usado, t0, t1}, ...]
  *    libres:   [{inicio, tam, fe, t0, t1}, ...]
  *    cpu:      [{nombre (o null), t0, t1}, ...]
  */
@@ -31,7 +31,7 @@ function calcularTramos(res) {
     const t = foto.t;
     const clavesP = new Map(), clavesL = new Map();
     for (const b of foto.bloques) {
-      if (b.proceso) clavesP.set(`${b.inicio}|${b.tam}|${b.proceso}|${b.usado}|${b.pagina}`, b);
+      if (b.proceso) clavesP.set(`${b.inicio}|${b.tam}|${b.proceso}|${b.usado}`, b);
       else clavesL.set(`${b.inicio}|${b.tam}|${b.fe}`, b);
     }
     for (const [abiertos, claves, salida] of [[abiertosP, clavesP, procesos], [abiertosL, clavesL, libres]]) {
@@ -41,7 +41,7 @@ function calcularTramos(res) {
       for (const [clave, b] of claves) {                    // nuevos: abrir tramo
         if (!abiertos.has(clave)) {
           abiertos.set(clave, b.proceso
-            ? { inicio: b.inicio, tam: b.tam, nombre: b.proceso, usado: b.usado, pagina: b.pagina, t0: t }
+            ? { inicio: b.inicio, tam: b.tam, nombre: b.proceso, usado: b.usado, t0: t }
             : { inicio: b.inicio, tam: b.tam, fe: b.fe, t0: t });
         }
       }
@@ -211,13 +211,6 @@ class MapaMemoria {
         if (b.tam * py >= 16) this._texto(`${b.tam}K`, x0 - 56, Y(b.inicio + b.tam / 2), 18, TEMA.texto, true, "e");
       }
     }
-    if (cfg.tipoMemoria === "paginada") {                 // paginación: línea en cada marco y su número al costado
-      const pag = cfg.tamPagina;
-      for (let d = 0; d < total; d += pag) {
-        this._linea(x0, Y(d), x1, Y(d), TEMA.texto, 1);
-        if (pag * py >= 13) this._texto(`marco ${d / pag}`, x0 - 44, Y(d + pag / 2), 12, TEMA.texto, true, "e");
-      }
-    }
     this._etiquetasDirecciones(Y, so, total, x0, cfg);
 
     const { procesos, libres, cpu } = this.tramos;
@@ -244,22 +237,16 @@ class MapaMemoria {
       const sel = p.nombre === this.seleccion;
       this._rect(xa, ya, xb, ym, this.colores[p.nombre] || "#CCCCCC", TEMA.texto, sel ? 3 : 1);
       const ancho = xb - xa, alto = ym - ya;
-      const esMarco = p.pagina !== null && p.pagina !== undefined;     // con paginación cada bloque es un marco
       if (ancho >= 22 && alto >= 14) {
-        const rotulo = esMarco ? `${p.nombre} · pág ${p.pagina}` : (alto < 34 ? p.nombre : `${p.nombre}\n${p.usado}K`);
-        this._texto(ancho < 70 && esMarco ? `${p.nombre}·p${p.pagina}` : rotulo, (xa + xb) / 2, (ya + ym) / 2, esMarco ? 12 : 14, TEMA.texto, true);
+        this._texto(alto < 34 ? p.nombre : `${p.nombre}\n${p.usado}K`, (xa + xb) / 2, (ya + ym) / 2, 14, TEMA.texto, true);
       }
       if (p.usado < p.tam) {                               // fragmentación interna
         this._rect(xa, ym, xb, yb, TEMA.fi, "#E6B8B7");
         if (xb - xa >= 46 && yb - ym >= 14) this._texto(`${p.tam - p.usado}K F.I.`, (xa + xb) / 2, (ym + yb) / 2, 12, TEMA.fiTexto);
       }
-      const tip = (esMarco
-          ? `${p.nombre}  ·  página ${p.pagina} en el marco ${p.inicio / p.tam}\n` +
-            `Dirección ${p.inicio}K - ${p.inicio + p.tam}K\n` +
-            (p.usado < p.tam ? `Última página: usa ${p.usado}K de ${p.tam}K  ·  F.I. = ${p.tam - p.usado}K\n` : "")
-          : `${p.nombre}  ·  pide ${p.usado}K\n` +
-            `Dirección ${p.inicio}K - ${p.inicio + p.tam}K\n` +
-            (p.usado < p.tam ? `Partición de ${p.tam}K  ·  F.I. = ${p.tam - p.usado}K\n` : "")) +
+      const tip = `${p.nombre}  ·  pide ${p.usado}K\n` +
+                  `Dirección ${p.inicio}K - ${p.inicio + p.tam}K\n` +
+                  (p.usado < p.tam ? `Partición de ${p.tam}K  ·  F.I. = ${p.tam - p.usado}K\n` : "") +
                   `En memoria de t = ${res.fmt(p.t0)} a ${res.fmt(p.t1)}`;
       this.regiones.push({ xa, ya, xb, yb, nombre: p.nombre, texto: tip });
       if (p.usado < p.tam) this.regiones.push({ xa, ya: ym, xb, yb, nombre: p.nombre, texto: tip });

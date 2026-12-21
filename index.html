@@ -18,7 +18,6 @@
     <button data-pagina="datos">Datos</button>
     <button data-pagina="simulacion">Simulación</button>
     <button data-pagina="resultados">Resultados</button>
-    <button data-pagina="paginacion">Paginación</button>
     <button data-pagina="teoria">Teoría</button>
   </nav>
 </header>
@@ -94,17 +93,10 @@
       <div class="fila">
         <label class="en-linea"><input type="radio" name="tipo" value="fija"> Particiones fijas</label>
         <label class="en-linea"><input type="radio" name="tipo" value="dinamica"> Particiones dinámicas</label>
-        <label class="en-linea"><input type="radio" name="tipo" value="paginada"> Paginación</label>
       </div>
-      <div id="bloque-ajuste">
-        <p><strong>Ajuste:</strong></p>
-        <select id="c-ajuste"></select>
-        <p id="ayuda-ajuste" class="suave chico"></p>
-      </div>
-      <div id="bloque-paginas">
-        <label class="en-linea">Tamaño de página y de marco (K): <input id="c-pagina" class="corto"></label>
-        <p id="ayuda-paginas" class="suave chico"></p>
-      </div>
+      <p><strong>Ajuste:</strong></p>
+      <select id="c-ajuste"></select>
+      <p id="ayuda-ajuste" class="suave chico"></p>
 
       <div id="bloque-fijas">
         <p>Tamaños de las particiones (K), de arriba hacia abajo:</p>
@@ -180,13 +172,6 @@
         </dl>
       </div>
 
-      <!-- TABLA DE PÁGINAS (solo con paginación) -->
-      <div class="tarjeta" id="tarjeta-tabla-pag" hidden>
-        <h2>Tabla de páginas (este instante)</h2>
-        <div class="tabla-caja"><table id="t-paginas"><thead><tr><th>Proceso</th><th>Página</th><th>Marco</th><th>Dirección</th></tr></thead><tbody></tbody></table></div>
-        <p class="suave chico">Dirección física = marco × tamaño de página.</p>
-      </div>
-
       <!-- EXPLICACIÓN -->
       <div class="tarjeta">
         <h2>¿Qué pasó en este instante?</h2>
@@ -241,83 +226,6 @@
   </div>
 </section>
 
-<!-- ============ PÁGINA: PAGINACIÓN (herramientas de la sesión 6) ============ -->
-<section id="pag-paginacion" class="pagina" hidden>
-  <div class="tarjeta">
-    <h2>Paginación: herramientas de la clase</h2>
-    <p class="suave">La memoria se divide en <b>marcos</b> y cada proceso en <b>páginas</b> del mismo tamaño. La <b>tabla de páginas</b> dice en qué marco está cada página.
-      Dirección física = (marco × tamaño de página) + desplazamiento. Para ver la paginación dentro de la simulación elige «Paginación» en Datos
-      (o el ejemplo 7). Aquí están las calculadoras de las actividades y talleres.</p>
-  </div>
-
-  <!-- 1. páginas de un proceso -->
-  <div class="tarjeta">
-    <h3>1. ¿Cuántas páginas necesita un proceso? (Actividades 1, 2 y 3)</h3>
-    <div class="fila">
-      <label class="en-linea">Tamaño de página (K): <input id="n-pag" class="corto" value="4"></label>
-      <label class="en-linea">Procesos (K, separados por coma): <input id="n-procs" value="7, 10, 17, 25"></label>
-      <button id="n-calcular">Calcular</button>
-      <button id="n-act1" class="suave">Actividad 1 (18K / 4K)</button>
-      <button id="n-act2" class="suave">Actividad 2 (10K / 1K)</button>
-      <button id="n-act3" class="suave">Actividad 3</button>
-    </div>
-    <div class="tabla-caja alta"><table id="t-npaginas"><thead><tr>
-      <th>Proceso</th><th>Tamaño</th><th>Nº de páginas</th><th>Última página usa</th><th>F.I.</th><th>Memoria asignada</th><th>Direcciones lógicas (bytes)</th>
-    </tr></thead><tbody></tbody></table></div>
-    <p class="suave chico">Nº de páginas = tamaño ÷ página (redondeado hacia arriba). F.I. = lo que sobra en la última página.</p>
-  </div>
-
-  <!-- 2. traductor de direcciones -->
-  <div class="tarjeta">
-    <h3>2. Traductor de direcciones (Actividad 4 y Taller 2)</h3>
-    <div class="fila">
-      <label class="en-linea">Memoria física (K): <input id="d-mem" class="corto" value="32"></label>
-      <label class="en-linea">Tamaño de página (K): <input id="d-pag" class="corto" value="2"></label>
-      <label class="en-linea">Páginas del proceso: <input id="d-npag" class="corto" value="6"></label>
-      <button id="d-tabla" class="suave">Crear tabla</button>
-    </div>
-    <div class="dos-columnas">
-      <div>
-        <p><b>Tabla de páginas</b> (edita el marco; «válida» = bit de validez 1)</p>
-        <div class="tabla-caja alta"><table id="t-tabla-pag"><thead><tr><th>Página</th><th>Marco</th><th>Válida</th></tr></thead><tbody></tbody></table></div>
-      </div>
-      <div>
-        <p><b>Direcciones lógicas a traducir</b> (en bytes, separadas por coma)</p>
-        <input id="d-dirs" class="ancho" value="500, 2500, 4500, 7500, 10500">
-        <div class="fila"><button id="d-traducir">Traducir</button>
-          <button id="d-ej" class="suave">Slide: página 2 → marco 7</button>
-          <button id="d-act4" class="suave">Actividad 4</button>
-          <button id="d-taller" class="suave">Taller 1 y 2 (demanda)</button></div>
-        <p id="d-resumen" class="chico"></p>
-      </div>
-    </div>
-    <div class="tabla-caja alta"><table id="t-traduccion"><thead><tr>
-      <th>Dir. lógica</th><th>Página</th><th>Desplazamiento</th><th>Marco</th><th>Cálculo</th><th>Dir. física</th>
-    </tr></thead><tbody></tbody></table></div>
-    <p class="suave chico">Página = dirección ÷ tamaño de página (parte entera) · Desplazamiento = el resto. Si la página no existe es un error de protección;
-      si el bit de validez es 0 es un <b>fallo de página</b> (la página está en disco y hay que traerla).</p>
-  </div>
-
-  <!-- 3. TLB -->
-  <div class="tarjeta">
-    <h3>3. Tiempo efectivo de acceso con TLB (Talleres 3 y 4)</h3>
-    <div class="formulario tlb">
-      <label>Acceso a memoria (ns)<input id="m-mem" value="80"></label>
-      <label>Acceso a la TLB (ns)<input id="m-tlb" value="10"></label>
-      <label>Aciertos de TLB (%)<input id="m-hit" value="95"></label>
-      <label>Niveles de paginación<select id="m-niv"><option value="1">1 nivel</option><option value="2" selected>2 niveles</option></select></label>
-      <label>Tasa de fallos de página<input id="m-fallo" value="0.000001"></label>
-      <label>Tiempo de fallo (ms)<input id="m-disco" value="20"></label>
-    </div>
-    <div class="fila"><label class="en-linea">Objetivo: tiempo efectivo menor que (ns): <input id="m-meta" class="corto" value="100"></label>
-      <button id="m-calcular">Calcular</button>
-      <button id="m-t3" class="suave">Taller 3</button><button id="m-t4" class="suave">Taller 4</button></div>
-    <ul id="m-salida" class="conclusiones"></ul>
-    <p class="suave chico">Con acierto de TLB: TLB + 1 acceso a memoria. Sin acierto: TLB + (niveles + 1) accesos a memoria
-      (se recorren las tablas y luego se lee el dato). Con fallos de página: (1 − p) × tiempo normal + p × tiempo de fallo.</p>
-  </div>
-</section>
-
 <!-- ============ PÁGINA 4: TEORÍA ============ -->
 <section id="pag-teoria" class="pagina" hidden>
   <div class="tarjeta teoria" id="teoria"></div>
@@ -340,7 +248,6 @@
 <script src="js/motor.js"></script>
 <script src="js/importar.js"></script>
 <script src="js/comparar.js"></script>
-<script src="js/paginacion.js"></script>
 <script src="js/ejemplos.js"></script>
 <script src="js/teoria.js"></script>
 <script src="js/mapa.js"></script>
