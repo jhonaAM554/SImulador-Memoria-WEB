@@ -68,9 +68,9 @@ https://TU-USUARIO.github.io/NOMBRE-DEL-REPOSITORIO/
   No hay fragmentación externa; la F.I. es lo que sobra en la última página. El mapa muestra los marcos y la pestaña *Simulación* la tabla de páginas de cada instante.
   El ejemplo 7 usa los datos de la Actividad 3.
 
-- **Fragmentación externa → ¿y con paginación?** Si la simulación tuvo F.E., en *Simulación* (debajo del mapa) aparece una tarjeta que vuelve a correr
-  los mismos procesos con paginación (tamaño de página a elegir) y, en dinámicas, con compactación, y compara espera, retorno, F.E., F.I. y cuándo entra cada proceso.
-  El botón «Ver esta simulación con paginación» cambia la simulación a paginación. Código: final de `js/comparar.js` y `prepararFE` en `js/interfaz.js`.
+- **Fragmentación externa → ¿y con paginación?** Si la simulación tuvo F.E., en *Simulación* (debajo del mapa) aparece una tarjeta con el tamaño de página (editable).
+  Al pulsar «Ver con paginación» la simulación pasa a paginación (marcos y tabla de páginas) y recién ahí aparece la tabla comparativa contra la simulación original
+  (y, en dinámicas, contra «con compactación»). «Volver a mi simulación» regresa a la original. Código: final de `js/comparar.js` y `prepararFE` / `verConPaginacion` en `js/interfaz.js`.
 
 ## Cómo se calcula el % de uso de la CPU
 `Uso de CPU = instantes en que algún proceso usó la CPU ÷ instantes totales × 100`.

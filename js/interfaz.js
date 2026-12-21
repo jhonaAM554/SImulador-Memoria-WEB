@@ -28,7 +28,6 @@ let t = 0;                // instante que se está mirando
 let temporizador = null;  // reproducción automática
 let mapa = null;
 let comparacion = null;   // resultado de comparar los 3 ajustes (ver comparar.js)
-let datosFE = null;       // {config, lista} de la última simulación con F.E. (tarjeta «¿y con paginación?»)
 
 // ---------------------------------------------------------------------
 // Utilidades
@@ -254,7 +253,7 @@ function limpiarSimulacion() {
 
   // --- Resultados: todo vacío ---
   comparacion = null; $("comparacion").hidden = true;
-  datosFE = null; $("tarjeta-fe").hidden = true;
+  origenFE = null; pagFE = 0; $("tarjeta-fe").hidden = true;
   for (const id of ["r-retorno", "r-espera", "r-total", "r-cpu", "r-rechazados"]) $(id).textContent = "-";
   document.querySelector("#r-procesos tbody").innerHTML = "";
   document.querySelector("#r-instantes tbody").innerHTML = "";
@@ -300,17 +299,19 @@ function rotularPolitica(cfg) {
 
 /** Lee los datos, ejecuta el motor y muestra el resultado. */
 function simularAhora() {
-  let lista;
-  try {
-    const datos = leerDatos();
-    lista = datos.lista;
-    res = simular(datos.config, lista);
-  } catch (e) { return avisar("No se puede simular", e.message); }
+  let datos;
+  try { datos = leerDatos(); mostrarSimulacion(datos.config, datos.lista); }
+  catch (e) { return avisar("No se puede simular", e.message); }
+  prepararFE(datos.config, datos.lista);       // si hubo fragmentación externa, ofrece ver la paginación
+}
+
+/** Ejecuta el motor con esa configuración y muestra Simulación y Resultados (la usa «Simular» y «Ver con paginación»). */
+function mostrarSimulacion(config, lista) {
+  res = simular(config, lista);
   colores = coloresProcesos(res.procesos.map(p => p.nombre));
   t = 0;
   mostrarResultados();
   prepararComparacion(res.config, lista);
-  prepararFE(res.config, lista);
   rotularPolitica(res.config);
   $("s-barra").max = Math.max(1, res.totalTicks - 1);
   irA("simulacion");
@@ -446,34 +447,46 @@ function mostrarResultados() {
 
 // ---------------------------------------------------------------------
 // FRAGMENTACIÓN EXTERNA DETECTADA: tarjeta «¿y con paginación?» (en Simulación)
+//   1) Si tu simulación tuvo F.E. aparece la tarjeta con el tamaño de página (editable).
+//   2) Al pulsar «Ver con paginación» la simulación pasa a paginación y recién ahí
+//      aparece la tabla comparativa contra tu simulación original.
+//   3) «Volver a mi simulación» regresa a la original.
 // ---------------------------------------------------------------------
+let origenFE = null;     // {config, lista, feTicks, feMax}: la simulación original (la de Datos)
+let pagFE = 0;           // tamaño de página que se está mostrando (0 = se ve la simulación original)
 
-/** Muestra la tarjeta solo si la simulación tuvo fragmentación externa (y no es ya paginación). */
+/** Guarda la simulación original y muestra la tarjeta si hubo F.E. (y no es ya paginación). */
 function prepararFE(config, lista) {
-  const huboFE = res && res.historia.some(f => f.ind.fe > 0);
-  datosFE = huboFE && config.tipoMemoria !== "paginada" ? { config, lista } : null;
-  $("tarjeta-fe").hidden = !datosFE;
-  if (!datosFE) return;
-  const validos = tamanosPaginaValidos(config.memoriaTotal, config.memoriaSO);
-  const sel = $("fe-pagina");
-  sel.innerHTML = "";
-  for (const v of validos) sel.add(new Option(v + "K", v));
-  sel.value = paginaSugerida(config.memoriaTotal, config.memoriaSO);
-  dibujarFE();
+  const fe = res.historia.map(f => f.ind.fe);
+  const hubo = fe.some(x => x > 0);
+  origenFE = hubo && config.tipoMemoria !== "paginada"
+    ? { config, lista: lista.map(p => p.copia()), feTicks: fe.filter(x => x > 0).length, feMax: Math.max(...fe) } : null;
+  pagFE = 0;
+  if (origenFE) $("fe-pagina").value = paginaSugerida(config.memoriaTotal, config.memoriaSO);
+  mostrarFE();
 }
 
-function dibujarFE() {
-  if (!datosFE) return;
-  const { config, lista } = datosFE;
-  const pag = Number($("fe-pagina").value);
-  let comp;
-  try { comp = compararConPaginacion(config, lista, pag); } catch (e) { $("tarjeta-fe").hidden = true; return; }
-  const feTicks = res.historia.filter(f => f.ind.fe > 0).length;
-  $("fe-intro").textContent = `En esta simulación hubo fragmentación externa durante ${res.fmt(feTicks)} de tiempo ` +
-    `(hasta ${Math.max(...res.historia.map(f => f.ind.fe))}K libres que no servían por estar separados). ` +
-    `Así cambiarían los resultados si la memoria se manejara con paginación${comp.columnas.length > 2 ? " o con compactación" : ""}:`;
+/** Muestra u oculta cada parte de la tarjeta según lo que se esté viendo. */
+function mostrarFE() {
+  $("tarjeta-fe").hidden = !origenFE;
+  if (!origenFE) return;
+  const { config, feTicks, feMax } = origenFE;
+  const validos = tamanosPaginaValidos(config.memoriaTotal, config.memoriaSO).join(", ");
+  $("fe-ayuda").textContent = `Escribe el tamaño que quieras: debe dividir exacto la memoria total (${config.memoriaTotal}K) y el sistema operativo (${config.memoriaSO}K). Valores posibles: ${validos}.`;
+  $("fe-volver").hidden = !pagFE;
+  $("fe-comparacion").hidden = !pagFE;
+  $("fe-titulo").textContent = pagFE ? `Paginación con marcos de ${pagFE}K` : "Se detectó fragmentación externa: ¿y con paginación?";
+  $("fe-intro").textContent = pagFE
+    ? "Estás viendo tu misma simulación con paginación (mapa de marcos y tabla de páginas). Abajo se compara con la original; puedes cambiar el tamaño de página y volver a pulsar el botón."
+    : `En esta simulación hubo fragmentación externa (hasta ${feMax}K libres que no servían por estar separados). ` +
+      "Elige un tamaño de página y pulsa «Ver con paginación» para ver cómo se comportaría la misma simulación.";
+  if (pagFE) dibujarFE();
+}
 
-  // --- tabla de métricas: la mejor celda de cada fila (la menor) en negrita ---
+/** Tabla comparativa (se llama solo cuando ya se está viendo la paginación). */
+function dibujarFE() {
+  const { config, lista } = origenFE;
+  const comp = compararConPaginacion(config, lista, pagFE);
   const defs = definicionGraficas(comp.escala);
   const filas = [
     ["Espera media", "espera"], ["Retorno medio", "retorno"], ["Duración total", "total", v => formatearPromedio(v, comp.escala)],
@@ -499,7 +512,6 @@ function dibujarFE() {
   ul.innerHTML = "";
   for (const frase of conclusionesPaginacion(comp)) { const li = document.createElement("li"); li.textContent = frase; ul.appendChild(li); }
 
-  // --- cuándo entra cada proceso ---
   encabezado("t-fe-admision", ["Proceso", ...comp.columnas.map(c => c.titulo)]);
   const ta = document.querySelector("#t-fe-admision tbody");
   ta.innerHTML = "";
@@ -511,13 +523,32 @@ function dibujarFE() {
   }
 }
 
-/** Pasa la simulación a paginación (con el tamaño elegido) y la ejecuta. Los datos de los procesos no cambian. */
+/** «Ver con paginación»: lee el tamaño escrito, pasa la simulación a paginación y muestra la comparación. */
 function verConPaginacion() {
-  if (!datosFE) return;
-  document.querySelector("input[name=tipo][value=paginada]").checked = true;
-  $("c-pagina").value = $("fe-pagina").value;
-  actualizarVisibilidad();
-  simularAhora();
+  if (!origenFE) return;
+  const { config, lista } = origenFE;
+  const texto = $("fe-pagina").value.trim().replace(",", ".");
+  const pag = Number(texto);
+  const validos = tamanosPaginaValidos(config.memoriaTotal, config.memoriaSO);
+  if (texto === "" || !Number.isInteger(pag) || pag <= 0 || !validos.includes(pag)) {
+    return avisar("Tamaño de página no válido",
+      `El tamaño de página debe ser un entero que divida exacto la memoria total (${config.memoriaTotal}K) y el sistema operativo (${config.memoriaSO}K).\nValores posibles: ${validos.join(", ")}.`);
+  }
+  const cfg = Object.assign(new Configuracion(), config, { tipoMemoria: "paginada", tamPagina: pag });
+  try { mostrarSimulacion(cfg, lista.map(p => p.copia())); }
+  catch (e) { return avisar("No se puede simular", e.message); }
+  pagFE = pag;
+  mostrarFE();
+}
+
+/** «Volver a mi simulación»: vuelve a mostrar la simulación original (la de Datos). */
+function volverOriginal() {
+  if (!origenFE) return;
+  const { config, lista } = origenFE;
+  try { mostrarSimulacion(config, lista.map(p => p.copia())); }
+  catch (e) { return avisar("No se puede simular", e.message); }
+  pagFE = 0;
+  mostrarFE();
 }
 
 /** Simula con los 3 ajustes y rellena los textos y la tabla de la comparación. */
@@ -604,8 +635,9 @@ function iniciar() {
   for (const campo of camposConfig) {
     campo.addEventListener(campo.type === "text" || campo.tagName === "INPUT" && !campo.type ? "input" : "change", limpiarSimulacion);
   }
-  $("fe-pagina").addEventListener("change", dibujarFE);
   $("fe-ver").addEventListener("click", verConPaginacion);
+  $("fe-volver").addEventListener("click", volverOriginal);
+  $("fe-pagina").addEventListener("keydown", e => { if (e.key === "Enter") verConPaginacion(); });
   window.addEventListener("resize", dibujarComparacion);
   $("aviso-cerrar").addEventListener("click", () => $("aviso").close());
   // simulación

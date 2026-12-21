@@ -196,18 +196,23 @@
 
   <!-- FRAGMENTACIÓN EXTERNA DETECTADA: ¿y con paginación? (solo aparece si hubo F.E.) -->
   <div class="tarjeta" id="tarjeta-fe" hidden>
-    <h2>Se detectó fragmentación externa: ¿y con paginación?</h2>
+    <h2 id="fe-titulo">Se detectó fragmentación externa: ¿y con paginación?</h2>
     <p id="fe-intro" class="suave"></p>
     <div class="fila">
-      <label class="en-linea">Tamaño de página (K): <select id="fe-pagina"></select></label>
-      <button id="fe-ver" class="suave">Ver esta simulación con paginación</button>
+      <label class="en-linea">Tamaño de página (K): <input id="fe-pagina" class="corto" inputmode="numeric"></label>
+      <button id="fe-ver">Ver con paginación</button>
+      <button id="fe-volver" class="suave" hidden>Volver a mi simulación</button>
     </div>
-    <div class="tabla-caja alta"><table id="t-fe"><thead></thead><tbody></tbody></table></div>
-    <ul id="fe-texto" class="conclusiones"></ul>
-    <h3>¿Cuándo entra cada proceso a memoria?</h3>
-    <div class="tabla-caja"><table id="t-fe-admision"><thead></thead><tbody></tbody></table></div>
-    <p class="suave chico">Misma lista de procesos, misma memoria y mismo planificador de CPU: solo cambia cómo se reparte la memoria.
-      En negrita, el mejor valor de cada fila (el menor). Con paginación las particiones se reemplazan por marcos iguales, por eso aparece fragmentación interna.</p>
+    <p id="fe-ayuda" class="suave chico"></p>
+    <div id="fe-comparacion" hidden>
+      <h3>Comparación con tu simulación original</h3>
+      <div class="tabla-caja alta"><table id="t-fe"><thead></thead><tbody></tbody></table></div>
+      <ul id="fe-texto" class="conclusiones"></ul>
+      <h3>¿Cuándo entra cada proceso a memoria?</h3>
+      <div class="tabla-caja"><table id="t-fe-admision"><thead></thead><tbody></tbody></table></div>
+      <p class="suave chico">Misma lista de procesos, misma memoria y mismo planificador de CPU: solo cambia cómo se reparte la memoria.
+        En negrita, el mejor valor de cada fila (el menor). Con paginación las particiones se reemplazan por marcos iguales, por eso aparece fragmentación interna.</p>
+    </div>
   </div>
 </section>
 
