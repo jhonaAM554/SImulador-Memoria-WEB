@@ -12,6 +12,22 @@ const CLAVES_AJUSTE = ["primer", "mejor", "peor"];
 const NOMBRE_CORTO = { primer: "Primer", mejor: "Mejor", peor: "Peor" };
 const COLOR_AJUSTE = { primer: "#A78BFA", mejor: "#6FA8DC", peor: "#F6B26B" };   // violeta, azul, naranja
 
+/** Resume una simulación en unas pocas cifras (las que se comparan). Los tiempos van en ticks. */
+function metricas(r) {
+  const fi = r.historia.map(f => f.ind.fi);
+  const fe = r.historia.map(f => f.ind.fe);
+  return {
+    espera: r.esperaMedia() ?? 0,                                   // en ticks
+    retorno: r.retornoMedio() ?? 0,                                 // en ticks
+    fiMax: Math.max(0, ...fi),                                      // en K
+    fiMedia: fi.reduce((s, x) => s + x, 0) / fi.length,             // en K (promedio de todos los instantes)
+    feTicks: fe.filter(x => x > 0).length,                          // instantes con F.E.
+    feMax: Math.max(0, ...fe),                                      // en K
+    total: Math.max(0, ...r.terminados.map(p => p.fin)),            // cuándo termina el último proceso
+    rechazados: r.procesos.filter(p => p.estado === RECHAZADO).length,
+  };
+}
+
 /** Simula con los tres ajustes y resume cada uno en unas pocas cifras. */
 function compararAjustes(config, procesos) {
   const filas = [];
@@ -20,19 +36,10 @@ function compararAjustes(config, procesos) {
     const cfg = Object.assign(new Configuracion(), config, { ajuste: clave });
     const r = simular(cfg, procesos);
     escala = r.escala;
-    const fi = r.historia.map(f => f.ind.fi);
-    const fe = r.historia.map(f => f.ind.fe);
     filas.push({
       clave, nombre: NOMBRE_CORTO[clave],
       ubicaciones: r.procesos.map(p => [p.nombre, p.estado === RECHAZADO ? "rechazado" : p.ubicacion]),
-      m: {
-        espera: r.esperaMedia() ?? 0,                                   // en ticks
-        retorno: r.retornoMedio() ?? 0,                                 // en ticks
-        fiMax: Math.max(0, ...fi),                                      // en K
-        fiMedia: fi.reduce((s, x) => s + x, 0) / fi.length,             // en K (promedio de todos los instantes)
-        feTicks: fe.filter(x => x > 0).length,                          // instantes con F.E.
-        feMax: Math.max(0, ...fe),                                      // en K
-      },
+      m: metricas(r),
     });
   }
   return { escala, filas };
@@ -107,4 +114,63 @@ function dibujarGrafica(canvas, titulo, barras, actual) {
     texto(NOMBRE_CORTO[b.clave], x + bw / 2, abajo + 14, 12, TEMA.texto, ganador);
     if (b.clave === actual) texto("(actual)", x + bw / 2, abajo + 29, 11, TEMA.suave);
   });
+}
+
+
+// =====================================================================
+// FRAGMENTACIÓN EXTERNA: ¿Y CON PAGINACIÓN?
+// =====================================================================
+
+/** Tamaños de página válidos: los que dividen exacto la memoria total y la del sistema operativo. */
+function tamanosPaginaValidos(total, so) {
+  const mcd = (a, b) => b === 0 ? a : mcd(b, a % b);
+  const g = mcd(total, so), lista = [];
+  for (let d = 1; d <= g; d++) if (g % d === 0) lista.push(d);
+  return lista;
+}
+
+/** Tamaño de página sugerido: el mayor válido que no pase de 8K (si no hay, el menor). */
+function paginaSugerida(total, so) {
+  const v = tamanosPaginaValidos(total, so).filter(d => d <= 8);
+  return v.length ? v[v.length - 1] : 1;
+}
+
+/**
+ * Simula los mismos procesos y el mismo planificador de CPU en tres escenarios:
+ *   1) la configuración actual, 2) con paginación, 3) con compactación (solo si es dinámica y no compacta).
+ * Devuelve { escala, fmt, columnas: [{clave, titulo, m, admision: {proceso: ticks}}] }.
+ */
+function compararConPaginacion(config, procesos, tamPagina) {
+  const escenarios = [["actual", "Tu simulación", config]];
+  escenarios.push(["paginada", `Con paginación (marcos de ${tamPagina}K)`,
+                   Object.assign(new Configuracion(), config, { tipoMemoria: "paginada", tamPagina })]);
+  if (config.tipoMemoria === "dinamica" && !config.compactar) {
+    escenarios.push(["compactar", "Con compactación", Object.assign(new Configuracion(), config, { compactar: true })]);
+  }
+  let escala = 1, fmt = null;
+  const columnas = escenarios.map(([clave, titulo, cfg]) => {
+    const r = simular(cfg, procesos);
+    escala = r.escala; fmt = r.fmt;
+    const admision = {};
+    for (const p of r.procesos) admision[p.nombre] = p.estado === RECHAZADO ? null : p.admision;
+    return { clave, titulo, m: metricas(r), admision };
+  });
+  return { escala, fmt, columnas };
+}
+
+/** Frases que resumen lo que cambia con paginación respecto a la simulación actual. */
+function conclusionesPaginacion(comp) {
+  const [act, pag] = comp.columnas;
+  const kilos = v => `${+v.toFixed(2)}K`;
+  const frases = [];
+  frases.push(`Fragmentación externa máxima: ${kilos(act.m.feMax)} → ${kilos(pag.m.feMax)} con paginación (nunca hay F.E.).`);
+  frases.push(`Fragmentación interna máxima: ${kilos(act.m.fiMax)} → ${kilos(pag.m.fiMax)}` +
+    (pag.m.fiMax > act.m.fiMax ? " (el precio de la paginación: sobra espacio en la última página de cada proceso)." : "."));
+  const mejora = Object.keys(act.admision).filter(n => act.admision[n] !== null && pag.admision[n] !== null && pag.admision[n] < act.admision[n]);
+  if (mejora.length) {
+    frases.push("Entran antes a memoria: " + mejora.slice(0, 4).map(n => `${n} (t = ${comp.fmt(pag.admision[n])} en vez de ${comp.fmt(act.admision[n])})`).join(", ") + ".");
+  } else {
+    frases.push("Con estos datos ningún proceso entra antes a memoria con paginación.");
+  }
+  return frases;
 }

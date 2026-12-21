@@ -9,9 +9,10 @@ const vm = require("vm");
 // Se juntan los archivos del motor y se ejecutan juntos (igual que hace el navegador).
 const archivos = ["tiempo", "modelos", "algoritmos", "memoria", "motor", "importar", "comparar", "ejemplos"];
 const codigo = archivos.map(a => fs.readFileSync(path.join(__dirname, "..", "js", a + ".js"), "utf8")).join("\n");
-const api = vm.runInNewContext(codigo + "\n({simular, vistaInicial, cargarEjemplo, Proceso, Configuracion, pct, leerTablaCSV, leerTablaXLSX, procesosDeTabla, compararAjustes})",
+const api = vm.runInNewContext(codigo + "\n({simular, vistaInicial, cargarEjemplo, Proceso, Configuracion, pct, leerTablaCSV, leerTablaXLSX, procesosDeTabla, compararAjustes, compararConPaginacion, paginaSugerida, tamanosPaginaValidos})",
   { TextDecoder, DecompressionStream, Blob, Response });
-const { simular, vistaInicial, cargarEjemplo, leerTablaCSV, leerTablaXLSX, procesosDeTabla, compararAjustes } = api;
+const { simular, vistaInicial, cargarEjemplo, leerTablaCSV, leerTablaXLSX, procesosDeTabla, compararAjustes,
+        compararConPaginacion, paginaSugerida, tamanosPaginaValidos } = api;
 
 let ok = 0, mal = 0;
 function igual(nombre, obtenido, esperado) {
@@ -151,6 +152,22 @@ console.log("Comparación de ajustes");
     const { config, procesos } = cargarEjemplo(6); config.tamPagina = 5;
     try { simular(config, procesos); return "sin error"; } catch (e) { return e.message.includes("múltiplos"); }
   })(), true);
+}
+
+// --- Fragmentación externa: ¿y con paginación? ---
+{
+  console.log("F.E. detectada: comparación con paginación y compactación");
+  const ej4 = cargarEjemplo(3);
+  igual("tamaños de página válidos (90K, SO 10K)", tamanosPaginaValidos(90, 10), [1, 2, 5, 10]);
+  igual("tamaño sugerido", paginaSugerida(90, 10), 5);
+  const c = compararConPaginacion(ej4.config, ej4.procesos, 5);
+  igual("columnas: actual, paginación, compactación", c.columnas.map(x => x.clave), ["actual", "paginada", "compactar"]);
+  igual("F.E. máxima: actual / paginación / compactación", c.columnas.map(x => x.m.feMax), [50, 0, 0]);
+  igual("espera media (ticks): 5.25 → 3.5 → 3.5", c.columnas.map(x => x.m.espera), [5.25, 3.5, 3.5]);
+  igual("P4 entra a memoria: t=15 → t=5", [c.columnas[0].admision.P4, c.columnas[1].admision.P4], [15, 5]);
+  const fija = cargarEjemplo(0);
+  igual("con particiones fijas solo hay 2 columnas", compararConPaginacion(fija.config, fija.procesos, 5).columnas.length, 2);
+  igual("la simulación original no se altera", simular(ej4.config, ej4.procesos).esperaMedia(), 5.25);
 }
 
 // --- Importar archivos (CSV y Excel) ---

@@ -28,6 +28,7 @@ let t = 0;                // instante que se está mirando
 let temporizador = null;  // reproducción automática
 let mapa = null;
 let comparacion = null;   // resultado de comparar los 3 ajustes (ver comparar.js)
+let datosFE = null;       // {config, lista} de la última simulación con F.E. (tarjeta «¿y con paginación?»)
 
 // ---------------------------------------------------------------------
 // Utilidades
@@ -253,6 +254,7 @@ function limpiarSimulacion() {
 
   // --- Resultados: todo vacío ---
   comparacion = null; $("comparacion").hidden = true;
+  datosFE = null; $("tarjeta-fe").hidden = true;
   for (const id of ["r-retorno", "r-espera", "r-total", "r-cpu", "r-rechazados"]) $(id).textContent = "-";
   document.querySelector("#r-procesos tbody").innerHTML = "";
   document.querySelector("#r-instantes tbody").innerHTML = "";
@@ -308,6 +310,7 @@ function simularAhora() {
   t = 0;
   mostrarResultados();
   prepararComparacion(res.config, lista);
+  prepararFE(res.config, lista);
   rotularPolitica(res.config);
   $("s-barra").max = Math.max(1, res.totalTicks - 1);
   irA("simulacion");
@@ -441,6 +444,82 @@ function mostrarResultados() {
   }
 }
 
+// ---------------------------------------------------------------------
+// FRAGMENTACIÓN EXTERNA DETECTADA: tarjeta «¿y con paginación?» (en Simulación)
+// ---------------------------------------------------------------------
+
+/** Muestra la tarjeta solo si la simulación tuvo fragmentación externa (y no es ya paginación). */
+function prepararFE(config, lista) {
+  const huboFE = res && res.historia.some(f => f.ind.fe > 0);
+  datosFE = huboFE && config.tipoMemoria !== "paginada" ? { config, lista } : null;
+  $("tarjeta-fe").hidden = !datosFE;
+  if (!datosFE) return;
+  const validos = tamanosPaginaValidos(config.memoriaTotal, config.memoriaSO);
+  const sel = $("fe-pagina");
+  sel.innerHTML = "";
+  for (const v of validos) sel.add(new Option(v + "K", v));
+  sel.value = paginaSugerida(config.memoriaTotal, config.memoriaSO);
+  dibujarFE();
+}
+
+function dibujarFE() {
+  if (!datosFE) return;
+  const { config, lista } = datosFE;
+  const pag = Number($("fe-pagina").value);
+  let comp;
+  try { comp = compararConPaginacion(config, lista, pag); } catch (e) { $("tarjeta-fe").hidden = true; return; }
+  const feTicks = res.historia.filter(f => f.ind.fe > 0).length;
+  $("fe-intro").textContent = `En esta simulación hubo fragmentación externa durante ${res.fmt(feTicks)} de tiempo ` +
+    `(hasta ${Math.max(...res.historia.map(f => f.ind.fe))}K libres que no servían por estar separados). ` +
+    `Así cambiarían los resultados si la memoria se manejara con paginación${comp.columnas.length > 2 ? " o con compactación" : ""}:`;
+
+  // --- tabla de métricas: la mejor celda de cada fila (la menor) en negrita ---
+  const defs = definicionGraficas(comp.escala);
+  const filas = [
+    ["Espera media", "espera"], ["Retorno medio", "retorno"], ["Duración total", "total", v => formatearPromedio(v, comp.escala)],
+    ["Tiempo con F. externa", "feTicks"], ["F. externa máxima", "feMax"], ["F. interna máxima", "fiMax"],
+    ["F. interna media", "fiMedia"], ["Procesos rechazados", "rechazados", v => String(v)],
+  ];
+  const encabezado = (tabla, titulos) => {
+    const tr = document.createElement("tr");
+    for (const t of titulos) { const th = document.createElement("th"); th.textContent = t; tr.appendChild(th); }
+    document.querySelector(`#${tabla} thead`).replaceChildren(tr);
+  };
+  encabezado("t-fe", ["", ...comp.columnas.map(c => c.titulo)]);
+  const tb = document.querySelector("#t-fe tbody");
+  tb.innerHTML = "";
+  for (const [nombre, campo, formato] of filas) {
+    const f = formato || defs.find(d => d.campo === campo).formato;
+    const valores = comp.columnas.map(c => c.m[campo]);
+    const menor = Math.min(...valores), hayMejor = Math.max(...valores) > menor;
+    const tr = fila(tb, [nombre, ...valores.map(f)]);
+    valores.forEach((v, i) => { if (hayMejor && v === menor) tr.children[i + 1].className = "mejor"; });
+  }
+  const ul = $("fe-texto");
+  ul.innerHTML = "";
+  for (const frase of conclusionesPaginacion(comp)) { const li = document.createElement("li"); li.textContent = frase; ul.appendChild(li); }
+
+  // --- cuándo entra cada proceso ---
+  encabezado("t-fe-admision", ["Proceso", ...comp.columnas.map(c => c.titulo)]);
+  const ta = document.querySelector("#t-fe-admision tbody");
+  ta.innerHTML = "";
+  for (const nombre of Object.keys(comp.columnas[0].admision)) {
+    const v = comp.columnas.map(c => c.admision[nombre]);
+    const tr = fila(ta, [nombre, ...v.map(x => x === null ? "rechazado" : "t = " + comp.fmt(x))]);
+    const validos = v.filter(x => x !== null), menor = Math.min(...validos);
+    v.forEach((x, i) => { if (x !== null && x === menor && Math.max(...validos) > menor) tr.children[i + 1].className = "mejor"; });
+  }
+}
+
+/** Pasa la simulación a paginación (con el tamaño elegido) y la ejecuta. Los datos de los procesos no cambian. */
+function verConPaginacion() {
+  if (!datosFE) return;
+  document.querySelector("input[name=tipo][value=paginada]").checked = true;
+  $("c-pagina").value = $("fe-pagina").value;
+  actualizarVisibilidad();
+  simularAhora();
+}
+
 /** Simula con los 3 ajustes y rellena los textos y la tabla de la comparación. */
 function prepararComparacion(config, lista) {
   if (config.tipoMemoria === "paginada") { comparacion = null; $("comparacion").hidden = true; return; }   // sin ajuste que comparar
@@ -525,6 +604,8 @@ function iniciar() {
   for (const campo of camposConfig) {
     campo.addEventListener(campo.type === "text" || campo.tagName === "INPUT" && !campo.type ? "input" : "change", limpiarSimulacion);
   }
+  $("fe-pagina").addEventListener("change", dibujarFE);
+  $("fe-ver").addEventListener("click", verConPaginacion);
   window.addEventListener("resize", dibujarComparacion);
   $("aviso-cerrar").addEventListener("click", () => $("aviso").close());
   // simulación
