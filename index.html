@@ -93,10 +93,17 @@
       <div class="fila">
         <label class="en-linea"><input type="radio" name="tipo" value="fija"> Particiones fijas</label>
         <label class="en-linea"><input type="radio" name="tipo" value="dinamica"> Particiones dinámicas</label>
+        <label class="en-linea"><input type="radio" name="tipo" value="paginada"> Paginación</label>
       </div>
-      <p><strong>Ajuste:</strong></p>
-      <select id="c-ajuste"></select>
-      <p id="ayuda-ajuste" class="suave chico"></p>
+      <div id="bloque-ajuste">
+        <p><strong>Ajuste:</strong></p>
+        <select id="c-ajuste"></select>
+        <p id="ayuda-ajuste" class="suave chico"></p>
+      </div>
+      <div id="bloque-paginas">
+        <label class="en-linea">Tamaño de página y de marco (K): <input id="c-pagina" class="corto"></label>
+        <p id="ayuda-paginas" class="suave chico"></p>
+      </div>
 
       <div id="bloque-fijas">
         <p>Tamaños de las particiones (K), de arriba hacia abajo:</p>
@@ -170,6 +177,13 @@
           <dt>Esperando memoria:</dt><dd id="e-espera">-</dd>
           <dt>Terminados:</dt><dd id="e-fin">-</dd>
         </dl>
+      </div>
+
+      <!-- TABLA DE PÁGINAS (solo con paginación) -->
+      <div class="tarjeta" id="tarjeta-tabla-pag" hidden>
+        <h2>Tabla de páginas (este instante)</h2>
+        <div class="tabla-caja"><table id="t-paginas"><thead><tr><th>Proceso</th><th>Página</th><th>Marco</th><th>Dirección</th></tr></thead><tbody></tbody></table></div>
+        <p class="suave chico">Dirección física = marco × tamaño de página.</p>
       </div>
 
       <!-- EXPLICACIÓN -->

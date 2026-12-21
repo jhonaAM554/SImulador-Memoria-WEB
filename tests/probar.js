@@ -132,6 +132,27 @@ console.log("Comparación de ajustes");
   igual("dinámicas 170K: dirección de P1 con cada ajuste", f.map(dirP1), ["40K", "86K", "147K"]);
 }
 
+// --- Paginación (sesión 6) ---
+{
+  console.log("Paginación: dentro de la simulación (ejemplo 7)");
+  r = correr(6);
+  const ind = i => K(r.historia[i]);
+  igual("t=0: ocupado, libre, F.I., F.E.", ind(0), [50, 8, 6, 0]);
+  igual("nunca hay fragmentación externa", r.historia.every(f => f.ind.fe === 0), true);
+  igual("en todo instante ocupado + libre + F.I. = 64", r.historia.every(f => f.ind.ocupado + f.ind.libre + f.ind.fi === 64), true);
+  igual("P4 espera a que terminen P1 y P2 y entra en el t=5", r.procesos.find(p => p.nombre === "P4").admision, 5);
+  igual("P4 usa marcos no contiguos", ubic(r, "P4"), "7 marcos: 4, 5, 6, 7, 8, 14, 15");
+  igual("F.I. total con los 4 procesos = 9K", [7, 10, 17, 25].reduce((a, m) => a + (Math.ceil(m / 4) * 4 - m), 0), 9);
+  igual("proceso más grande que la memoria libre: rechazado", (() => {
+    const { config, procesos } = cargarEjemplo(6); procesos[3].memoria = 60;
+    return simular(config, procesos).procesos.find(p => p.nombre === "P4").estado;
+  })(), "Rechazado");
+  igual("memoria no múltiplo de la página: error", (() => {
+    const { config, procesos } = cargarEjemplo(6); config.tamPagina = 5;
+    try { simular(config, procesos); return "sin error"; } catch (e) { return e.message.includes("múltiplos"); }
+  })(), true);
+}
+
 // --- Importar archivos (CSV y Excel) ---
 const firma = l => l.map(p => [p.nombre, p.llegada, p.duracion, p.memoria, p.prioridad, p.base].join("|")).join(";");
 (async () => {

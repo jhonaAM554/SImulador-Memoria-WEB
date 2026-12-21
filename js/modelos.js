@@ -24,7 +24,7 @@ const AJUSTES = {
   mejor: "Mejor ajuste (Best Fit)",
   peor: "Peor ajuste (Worst Fit)",
 };
-const TIPOS_MEMORIA = { fija: "Particiones fijas", dinamica: "Particiones dinámicas" };
+const TIPOS_MEMORIA = { fija: "Particiones fijas", dinamica: "Particiones dinámicas", paginada: "Paginación" };
 
 /**
  * Proceso: lo que el usuario escribe (llegada, duración, memoria...) y lo que
@@ -81,6 +81,22 @@ class Bloque {
   get fragInterna() { return this.proceso ? this.tam - this.proceso.memoria : 0; }
 }
 
+/**
+ * Un MARCO de la memoria paginada: un bloque de tamaño fijo (el tamaño de página)
+ * que guarda UNA página de un proceso. Es un Bloque, pero además recuerda qué número
+ * de página guarda y cuántos K de esa página se usan de verdad (en la última página
+ * de un proceso sobra espacio: eso es la fragmentación interna).
+ */
+class Marco extends Bloque {
+  constructor(inicio, tam) {
+    super(inicio, tam, null);
+    this.pagina = null;      // número de página del proceso que guarda
+    this.ocupadoK = 0;       // K usados dentro del marco
+  }
+  get usado() { return this.proceso ? this.ocupadoK : 0; }
+  get fragInterna() { return this.proceso ? this.tam - this.ocupadoK : 0; }
+}
+
 class Configuracion {
   constructor() {
     // --- planificación de CPU ---
@@ -95,6 +111,7 @@ class Configuracion {
     this.particiones = [4, 10, 16];   // solo fijas: tamaños de arriba hacia abajo
     this.colaPorParticion = true;     // solo fijas: una cola por partición
     this.compactar = false;           // solo dinámicas: compactar si hace falta
+    this.tamPagina = 4;               // solo paginación: tamaño de página y de marco, en K
   }
 }
 
@@ -115,6 +132,14 @@ function validarConfig(cfg) {
         errores.push(`Las particiones suman ${suma}K, pero deben sumar ${libre}K ` +
                      `(memoria total ${cfg.memoriaTotal}K - SO ${cfg.memoriaSO}K).`);
       }
+    }
+  }
+  if (cfg.tipoMemoria === "paginada" && errores.length === 0) {
+    if (!Number.isInteger(cfg.tamPagina) || cfg.tamPagina <= 0) {
+      errores.push("El tamaño de página debe ser un número entero mayor que 0.");
+    } else if (cfg.memoriaTotal % cfg.tamPagina !== 0 || cfg.memoriaSO % cfg.tamPagina !== 0) {
+      errores.push(`La memoria total (${cfg.memoriaTotal}K) y la del SO (${cfg.memoriaSO}K) deben ser ` +
+                   `múltiplos del tamaño de página (${cfg.tamPagina}K).`);
     }
   }
   return errores;

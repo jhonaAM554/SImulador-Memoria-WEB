@@ -72,6 +72,19 @@ const EJEMPLOS = [
     procesos: [["P1", 0, 10, 10, 3, null], ["P2", 0, 1, 10, 1, null], ["P3", 0, 2, 10, 3, null],
                ["P4", 0, 1, 10, 4, null], ["P5", 0, 5, 10, 2, null]],
   },
+  {
+    nombre: "7. Paginación (Actividad 3 de la sesión)",
+    descripcion: "Memoria de 64K con SO de 16K y páginas de 4K: quedan 12 marcos. P1 (7K), P2 (10K), P3 (17K) y P4 (25K) " +
+      "necesitan 2, 3, 5 y 7 páginas, y desperdician 1K, 2K, 3K y 3K en su última página (F.I. total 9K). " +
+      "P4 no entra al llegar (solo hay 2 marcos libres) y entra cuando terminan P1 y P2, en marcos NO contiguos. " +
+      "Con paginación nunca hay fragmentación externa.",
+    ajustar(c) {
+      c.algoritmo = "FCFS"; c.tipoMemoria = "paginada"; c.tamPagina = 4;
+      c.memoriaTotal = 64; c.memoriaSO = 16;
+    },
+    procesos: [["P1", 0, 3, 7, 0, null], ["P2", 0, 2, 10, 0, null], ["P3", 0, 4, 17, 0, null],
+               ["P4", 1, 3, 25, 0, null]],
+  },
 ];
 
 /** Devuelve {config, procesos, descripcion} del ejemplo pedido. */
