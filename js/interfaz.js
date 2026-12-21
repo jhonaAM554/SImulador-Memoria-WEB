@@ -492,6 +492,13 @@ function iniciar() {
   for (const id of ["c-algoritmo", "c-ajuste"]) $(id).addEventListener("change", actualizarVisibilidad);
   for (const r of document.querySelectorAll("input[name=tipo]")) r.addEventListener("change", actualizarVisibilidad);
   for (const id of ["c-total", "c-so", "c-particiones"]) $(id).addEventListener("input", actualizarSuma);
+  // Si cambias la configuración (memoria, SO, particiones, algoritmo...), Simulación y Resultados
+  // se refrescan: muestran la memoria vacía con los valores nuevos hasta que pulses «Simular».
+  const camposConfig = ["c-algoritmo", "c-quantum", "c-expulsiva", "c-total", "c-so", "c-ajuste", "c-particiones", "c-compactar"]
+    .map($).concat([...document.querySelectorAll("input[name=tipo], input[name=cola]")]);
+  for (const campo of camposConfig) {
+    campo.addEventListener(campo.type === "text" || campo.tagName === "INPUT" && !campo.type ? "input" : "change", limpiarSimulacion);
+  }
   window.addEventListener("resize", dibujarComparacion);
   $("aviso-cerrar").addEventListener("click", () => $("aviso").close());
   // simulación
