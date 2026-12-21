@@ -244,9 +244,81 @@ class ParticionesDinamicas extends GestorMemoria {
   }
 }
 
+// =====================================================================
+// 4b) PAGINACIÓN
+//    La memoria se divide en MARCOS del mismo tamaño y cada proceso en PÁGINAS de ese
+//    tamaño. Las páginas van a cualquier marco libre: la asignación es NO CONTIGUA, así
+//    que no existe fragmentación externa. Solo sobra espacio en la ÚLTIMA página del
+//    proceso (fragmentación interna). El SO ocupa los primeros marcos.
+//    Un proceso entra cuando hay tantos marcos libres como páginas necesita.
+// =====================================================================
+class Paginacion extends GestorMemoria {
+  constructor(config) {
+    super(config);
+    this.esPaginado = true;
+    this.pag = config.tamPagina;                    // tamaño de página y de marco (K)
+    for (let d = this.so; d < this.total; d += this.pag) this.bloques.push(new Marco(d, this.pag));
+    this.tabla = {};                                // nombre -> marcos de cada página [marco de pág 0, de pág 1, ...]
+    this.notaLiberacion = "";
+  }
+  /** Número de marco (0, 1, 2...) de un bloque; los marcos del SO son los primeros. */
+  numeroMarco(bloque) { return bloque.inicio / this.pag; }
+  /** Cuántas páginas necesita un proceso = memoria / tamaño de página, redondeado hacia arriba. */
+  paginasDe(proc) { return Math.ceil(proc.memoria / this.pag); }
+
+  llega(proc) {
+    const n = this.paginasDe(proc);
+    if (n > this.bloques.length) {
+      proc.estado = RECHAZADO;
+      return `${proc.nombre} necesita ${n} páginas de ${this.pag}K y solo hay ${this.bloques.length} marcos ` +
+             `para procesos: RECHAZADO (nunca podrá entrar).`;
+    }
+    proc.estado = ESPERANDO;
+    this.esperando.push(proc);
+    return `Llega ${proc.nombre} (${proc.memoria}K): necesita ${n} páginas de ${this.pag}K.`;
+  }
+
+  /** Mete a los que esperan si hay marcos libres suficientes (en orden de llegada). */
+  admitir() {
+    const admitidos = [];
+    for (const p of [...this.esperando]) {
+      const n = this.paginasDe(p);
+      const libres = this.libres();                 // ya están en orden de dirección
+      if (libres.length < n) continue;              // faltan marcos: sigue esperando
+      let resto = p.memoria;
+      const marcos = libres.slice(0, n).map((m, i) => {
+        m.proceso = p; m.pagina = i; m.ocupadoK = Math.min(this.pag, resto); resto -= this.pag;
+        return this.numeroMarco(m);
+      });
+      this.tabla[p.nombre] = marcos;
+      this.esperando.splice(this.esperando.indexOf(p), 1);
+      p.ubicacion = `${n} marcos: ${marcos.join(", ")}`;
+      const fi = n * this.pag - p.memoria;
+      const contiguos = marcos.every((m, i) => i === 0 || m === marcos[i - 1] + 1);
+      admitidos.push([p, `Entra ${p.nombre} (${p.memoria}K): ${n} páginas de ${this.pag}K en los marcos ` +
+        `${marcos.map((m, i) => `pág ${i}→${m}`).join(", ")}.` +
+        (contiguos ? "" : " Los marcos no son contiguos: se aprovecha toda la memoria libre aunque esté dispersa (no hay fragmentación externa).") +
+        (fi > 0 ? ` Fragmentación interna: ${fi}K en la última página.` : "")]);
+    }
+    return admitidos;
+  }
+
+  /** Libera todos los marcos del proceso. Devuelve [dirección del primer marco, K liberados]. */
+  liberar(proc) {
+    const mios = this.bloques.filter(m => m.proceso === proc);
+    const numeros = mios.map(m => this.numeroMarco(m));
+    for (const m of mios) { m.proceso = null; m.pagina = null; m.ocupadoK = 0; }
+    delete this.tabla[proc.nombre];
+    this.notaLiberacion = `Termina ${proc.nombre}: libera sus ${mios.length} marcos (${numeros.join(", ")}).`;
+    return [mios[0].inicio, mios.length * this.pag];
+  }
+}
+
 /** Devuelve el gestor de memoria que corresponde a la configuración. */
 function crearGestor(config) {
-  return config.tipoMemoria === "fija" ? new ParticionesFijas(config) : new ParticionesDinamicas(config);
+  if (config.tipoMemoria === "fija") return new ParticionesFijas(config);
+  if (config.tipoMemoria === "paginada") return new Paginacion(config);
+  return new ParticionesDinamicas(config);
 }
 
 // =====================================================================
@@ -261,6 +333,7 @@ function crearGestor(config) {
 // =====================================================================
 /** Procesos que esperan, caben en el total libre pero en ningún bloque libre. */
 function procesosConFE(gestor) {
+  if (gestor.esPaginado) return [];      // con paginación NO hay fragmentación externa
   const libre = gestor.totalLibre();
   const mayor = Math.max(0, ...gestor.libres().map(b => b.tam));
   return gestor.esperando.filter(p => mayor < p.memoria && p.memoria <= libre);

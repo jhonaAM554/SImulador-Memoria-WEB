@@ -15,6 +15,7 @@ const TEORIA = [
   ["h2", "Criterios"],
   ["b", "Tiempo de retorno (TR) = tiempo de finalización - tiempo de llegada."],
   ["b", "Tiempo de espera (TE) = tiempo de retorno - duración (lo que pasó sin usar la CPU)."],
+  ["b", "Tiempo de respuesta (TR) = primera vez que usa la CPU - tiempo de llegada."],
   ["b", "Tiempo de estancia en memoria: el proceso conserva su memoria hasta terminar."],
   ["b", "Uso de la CPU (%) = instantes en que algún proceso usó la CPU / instantes totales x 100. " +
         "Si la CPU espera a que llegue o entre un proceso, ese instante cuenta como ocioso."],
@@ -61,4 +62,28 @@ const TEORIA = [
   ["b", "4. La política de CPU elige qué proceso en memoria se ejecuta."],
   ["b", "5. Se toma la foto del instante (lo que ves en el mapa)."],
   ["b", "6. El proceso elegido ejecuta una unidad de tiempo."],
+
+  ["h1", "Paginación"],
+  ["p", "Con particiones dinámicas, los procesos terminan dejando huecos dispersos y aparece la fragmentación externa. " +
+        "La paginación la evita: asigna la memoria de forma NO contigua."],
+  ["b", "La memoria física se divide en bloques de tamaño fijo llamados marcos."],
+  ["b", "Cada proceso se divide en páginas del mismo tamaño que los marcos (en la práctica entre 1 y 32 KB; en Intel 4 KB)."],
+  ["b", "Una página puede ir a cualquier marco libre. Un proceso de N páginas entra si hay N marcos libres, estén donde estén."],
+  ["b", "Solo hay fragmentación interna, y solo en la última página de cada proceso (lo que sobra hasta completar la página)."],
+  ["b", "Nº de páginas = tamaño del proceso ÷ tamaño de página, redondeado hacia arriba."],
+  ["h2", "Tabla de páginas y traducción de direcciones"],
+  ["b", "La tabla de páginas dice, para cada página del proceso, en qué marco está. La consulta la MMU (hardware)."],
+  ["b", "Dirección lógica = (número de página, desplazamiento). Página = dirección ÷ tamaño de página; desplazamiento = el resto."],
+  ["b", "Dirección física = (marco × tamaño de página) + desplazamiento. Ejemplo: página 2 en el marco 7, páginas de 1 KB, desplazamiento 100: 7 × 1024 + 100 = 7268."],
+  ["b", "Bits: el desplazamiento usa log2(tamaño de página) bits; el número de página usa log2(nº de páginas) bits."],
+  ["b", "Si la página no existe en la tabla hay un error de protección."],
+  ["h2", "TLB y paginación por demanda"],
+  ["b", "La TLB es una memoria caché dentro de la MMU con las traducciones página → marco más recientes. Si la página está (acierto) se obtiene el marco sin leer la tabla; " +
+        "si no (fallo de TLB) se consulta la tabla de páginas en memoria. No reemplaza a la tabla de páginas."],
+  ["b", "Tiempo efectivo de acceso (1 nivel) = h × (TLB + mem) + (1 − h) × (TLB + 2 × mem). Con 2 niveles, un fallo de TLB cuesta TLB + 3 × mem."],
+  ["b", "Paginación por demanda: solo se cargan en memoria las páginas que se usan. Cada entrada de la tabla tiene un bit de validez: 1 = la página está en un marco; " +
+        "0 = está en disco y al acceder ocurre un fallo de página (hay que traerla)."],
+  ["b", "Con tasa de fallos p: tiempo efectivo = (1 − p) × tiempo normal + p × tiempo de atención del fallo."],
+  ["p", "En el simulador: elige «Paginación» en Datos (o el ejemplo 7) para verla en el mapa de memoria, con la tabla de páginas en cada instante. " +
+        "La pestaña «Paginación» tiene las calculadoras de las actividades y talleres."],
 ];

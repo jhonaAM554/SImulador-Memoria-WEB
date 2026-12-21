@@ -14,25 +14,33 @@ Muestra, en cada instante:
 1. Abre `index.html` en el navegador (Chrome, Edge, Firefox).
 2. En **Datos** elige un ejemplo de clase (o escribe tus procesos) y pulsa **Simular**.
 3. En **Simulación** usa Inicio / Atrás / Reproducir / Paso / Final, o haz clic en el mapa para saltar a un instante.
-4. En **Resultados** están los tiempos medios, el % de CPU y la tabla de cada instante.
+4. En **Resultados** están los tiempos medios, el % de CPU, la **comparación gráfica de los 3 ajustes** y la tabla de cada instante.
+
+**Importar procesos desde un archivo:** en **Datos**, botón *Importar CSV / Excel*. Acepta `.csv`, `.txt` y `.xlsx`
+(no `.xls` antiguo: en Excel usa «Guardar como» → .xlsx o CSV). Columnas: `Proceso, Llegada, Duración, Memoria (K)` y,
+si quieres, `Prioridad` y `Dir. fija`. Pueden ir en cualquier orden si el archivo tiene encabezado; sin encabezado se
+asume ese orden. Reemplaza la tabla actual. En `datos_ejemplo/` hay un CSV y un Excel de prueba (el taller de clase).
 
 ## Cómo subirlo a GitHub y publicarlo en la red
-Pon esta carpeta (`docs`) dentro de tu repositorio, junto al proyecto de Python, y desde la carpeta del repo:
+Si el contenido de esta carpeta es la raíz de su propio repositorio (`index.html` queda en la raíz), desde la carpeta:
 
 ```
-git add docs
-git commit -m "Versión web del simulador (HTML + JavaScript)"
-git push
+git init
+git add .
+git commit -m "Simulador web de gestión de memoria (HTML + JavaScript)"
+git branch -M main
+git remote add origin https://github.com/TU-USUARIO/NOMBRE-DEL-REPOSITORIO.git
+git push -u origin main
 ```
 
 Después, en GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch →
-Branch: main, carpeta /docs → Save**. A los pocos minutos queda publicado en una dirección como:
+Branch: main, carpeta / (root) → Save**. A los pocos minutos queda publicado en:
 
 ```
 https://TU-USUARIO.github.io/NOMBRE-DEL-REPOSITORIO/
 ```
 
-(La carpeta se llama `docs` porque GitHub Pages solo acepta la raíz del repositorio o una carpeta con ese nombre.)
+(Si en cambio pones esta carpeta con el nombre `docs` dentro de otro repositorio, elige la carpeta `/docs` en lugar de `/ (root)`.)
 
 ## Qué hace cada archivo
 | Archivo | Para qué sirve | Equivale en Python a |
@@ -45,11 +53,23 @@ https://TU-USUARIO.github.io/NOMBRE-DEL-REPOSITORIO/
 | `js/algoritmos.js` | Los 5 planificadores de CPU | `algoritmos/*.py` |
 | `js/memoria.js` | Ajustes, particiones fijas/dinámicas, fragmentación | `memoria/*.py` |
 | `js/motor.js` | El reloj: los 6 pasos de cada instante y el % de CPU | `simulacion/motor.py` |
-| `js/ejemplos.js` | Los 6 ejemplos de clase | `interfaz/ejemplos.py` |
+| `js/comparar.js` | Simula con primer/mejor/peor ajuste y dibuja las barras de comparación | — |
+| `js/importar.js` | Lee procesos desde CSV / TXT / Excel (.xlsx), sin librerías | — |
+| `js/paginacion.js` | Paginación (sesión 6): cálculos (páginas, traducción de direcciones, TLB) y la pestaña «Paginación» | — |
+| `js/ejemplos.js` | Los 7 ejemplos de clase (el 7 es de paginación) | `interfaz/ejemplos.py` |
 | `js/teoria.js` | El texto de la pestaña Teoría | `interfaz/pagina_teoria.py` |
 | `js/mapa.js` | Dibuja el mapa de memoria y el diagrama de Gantt | `visualizacion/mapa.py` |
 | `js/interfaz.js` | Conecta los botones y paneles con el motor | `interfaz/ventana_memoria.py` |
 | `tests/probar.js` | Pruebas del motor con los resultados de los talleres | `tests/` |
+
+## Paginación (sesión 6)
+
+- **En la simulación:** en *Datos* elige «Paginación» y el tamaño de página (la memoria total y la del SO deben ser múltiplos). Cada proceso se parte en páginas y
+  entra cuando hay tantos marcos libres como páginas necesita, en marcos que pueden NO ser contiguos (`class Paginacion` en `js/memoria.js`).
+  No hay fragmentación externa; la F.I. es lo que sobra en la última página. El mapa muestra los marcos y la pestaña *Simulación* la tabla de páginas de cada instante.
+  El ejemplo 7 usa los datos de la Actividad 3.
+- **Pestaña «Paginación»:** páginas por proceso (Actividades 1-3), traductor de direcciones con bit de validez y fallo de página (Actividad 4 y Talleres 1-2) y
+  tiempo efectivo de acceso con TLB (Talleres 3 y 4).
 
 ## Cómo se calcula el % de uso de la CPU
 `Uso de CPU = instantes en que algún proceso usó la CPU ÷ instantes totales × 100`.

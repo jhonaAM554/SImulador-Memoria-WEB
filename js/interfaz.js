@@ -27,6 +27,7 @@ let colores = {};         // nombre de proceso -> color
 let t = 0;                // instante que se está mirando
 let temporizador = null;  // reproducción automática
 let mapa = null;
+let comparacion = null;   // resultado de comparar los 3 ajustes (ver comparar.js)
 
 // ---------------------------------------------------------------------
 // Utilidades
@@ -67,6 +68,7 @@ function irA(pagina) {
   for (const s of document.querySelectorAll(".pagina")) s.hidden = (s.id !== "pag-" + pagina);
   for (const b of document.querySelectorAll("#menu button")) b.classList.toggle("activo", b.dataset.pagina === pagina);
   if (pagina === "simulacion" && mapa) mapa.redibujar();
+  if (pagina === "resultados") dibujarComparacion();     // los gráficos necesitan la página visible para medirse
 }
 
 // ---------------------------------------------------------------------
@@ -148,6 +150,22 @@ function eliminar() {
 
 function vaciar() { procesos = []; limpiarFormulario(); refrescarTabla(); }
 
+/** Lee un archivo CSV / TXT / Excel y reemplaza la tabla de procesos (ver importar.js). */
+async function importarArchivo(archivo) {
+  try {
+    const nombre = archivo.name.toLowerCase();
+    let filas;
+    if (nombre.endsWith(".xlsx") || nombre.endsWith(".xlsm")) filas = await leerTablaXLSX(await archivo.arrayBuffer());
+    else if (nombre.endsWith(".xls")) throw new Error("El formato antiguo .xls no se puede leer. En Excel usa «Guardar como» y elige .xlsx o CSV.");
+    else filas = leerTablaCSV(await archivo.text());
+    procesos = procesosDeTabla(filas);
+  } catch (e) { return avisar("No se pudo importar", e.message); }
+  $("descripcion").textContent = `Importados ${procesos.length} procesos de «${archivo.name}». ` +
+                                 "Revisa la configuración y pulsa Simular.";
+  limpiarFormulario(); refrescarTabla();
+  limpiarSimulacion();     // los datos cambiaron: Simulación y Resultados quedan sin estrenar
+}
+
 /** Muestra u oculta las opciones que solo aplican a ciertas elecciones. */
 function actualizarVisibilidad() {
   const alg = $("c-algoritmo").value;
@@ -157,9 +175,13 @@ function actualizarVisibilidad() {
   const ajuste = $("c-ajuste").value;
   const regla = REGLAS_AJUSTE[ajuste];
   $("ayuda-ajuste").textContent = regla.charAt(0).toUpperCase() + regla.slice(1) + " de los bloques libres donde el proceso cabe.";
-  const fija = document.querySelector("input[name=tipo]:checked").value === "fija";
-  $("bloque-fijas").hidden = !fija;
-  $("bloque-dinamicas").hidden = fija;
+  const tipo = document.querySelector("input[name=tipo]:checked").value;
+  $("bloque-fijas").hidden = tipo !== "fija";
+  $("bloque-dinamicas").hidden = tipo !== "dinamica";
+  $("bloque-paginas").hidden = tipo !== "paginada";
+  $("bloque-ajuste").hidden = tipo === "paginada";      // con paginación no hay ajuste: cualquier marco libre sirve
+  $("ayuda-paginas").textContent = "La memoria se parte en marcos de este tamaño y cada proceso en páginas del mismo tamaño. " +
+    "Las páginas pueden ir a marcos NO contiguos, así que no hay fragmentación externa; solo sobra espacio en la última página (F.I.).";
   actualizarSuma();
 }
 
@@ -189,6 +211,7 @@ function ponerDatos(config, lista, descripcion = "") {
   $("c-particiones").value = config.particiones.join(", ");
   document.querySelector(`input[name=cola][value="${config.colaPorParticion ? 1 : 0}"]`).checked = true;
   $("c-compactar").checked = config.compactar;
+  $("c-pagina").value = config.tamPagina;
   $("descripcion").textContent = descripcion;
   limpiarFormulario(); refrescarTabla(); actualizarVisibilidad();
 }
@@ -208,6 +231,7 @@ function leerDatos() {
   }
   cfg.colaPorParticion = document.querySelector("input[name=cola]:checked").value === "1";
   cfg.compactar = $("c-compactar").checked;
+  if (cfg.tipoMemoria === "paginada") cfg.tamPagina = aNumero($("c-pagina").value, "Tamaño de página", true);
   return { config: cfg, lista: procesos.map(p => p.copia()) };
 }
 
@@ -228,6 +252,7 @@ function limpiarSimulacion() {
   $("s-barra").max = 1; $("s-barra").value = 0;
 
   // --- Resultados: todo vacío ---
+  comparacion = null; $("comparacion").hidden = true;
   for (const id of ["r-retorno", "r-espera", "r-total", "r-cpu", "r-rechazados"]) $(id).textContent = "-";
   document.querySelector("#r-procesos tbody").innerHTML = "";
   document.querySelector("#r-instantes tbody").innerHTML = "";
@@ -241,7 +266,7 @@ function limpiarSimulacion() {
     for (const clave of ["ocupado", "libre", "fi", "fe"]) $(`i-${clave}-k`).textContent = $(`i-${clave}-p`).textContent = "-";
     $("c-pct").textContent = $("c-estado").textContent = "-"; $("c-barra").style.width = "0%";
     for (const id of ["e-cpu", "e-listos", "e-espera", "e-fin"]) $(id).textContent = "-";
-    $("explicacion").innerHTML = "";
+    $("explicacion").innerHTML = ""; $("tarjeta-tabla-pag").hidden = true;
     const barra = $("barra-mem");
     barra.getContext("2d").clearRect(0, 0, barra.width, barra.height);
     mapa.mostrar(null, null);
@@ -255,6 +280,14 @@ function limpiarSimulacion() {
 
 /** Texto de la cabecera y de la tabla «Política» según la configuración. */
 function rotularPolitica(cfg) {
+  if (cfg.tipoMemoria === "paginada") {
+    $("s-resumen").textContent = `${ALGORITMOS[cfg.algoritmo].split(" (")[0]}  ·  Paginación (marcos de ${cfg.tamPagina}K)  ·  memoria ${cfg.memoriaTotal}K`;
+    $("p-cpu").textContent = ALGORITMOS[cfg.algoritmo].split(" (")[0];
+    $("p-cpu-d").textContent = AYUDA_ALGORITMO[cfg.algoritmo];
+    $("p-mem").textContent = "Paginación";
+    $("p-mem-d").textContent = `Marcos y páginas de ${cfg.tamPagina}K: un proceso entra cuando hay tantos marcos libres como páginas necesita. No hay fragmentación externa.`;
+    return;
+  }
   $("s-resumen").textContent = `${ALGORITMOS[cfg.algoritmo].split(" (")[0]}  ·  ${TIPOS_MEMORIA[cfg.tipoMemoria]}  ·  ` +
                                `${AJUSTES[cfg.ajuste].split(" (")[0]}  ·  memoria ${cfg.memoriaTotal}K`;
   $("p-cpu").textContent = ALGORITMOS[cfg.algoritmo].split(" (")[0];
@@ -265,13 +298,16 @@ function rotularPolitica(cfg) {
 
 /** Lee los datos, ejecuta el motor y muestra el resultado. */
 function simularAhora() {
+  let lista;
   try {
-    const { config, lista } = leerDatos();
-    res = simular(config, lista);
+    const datos = leerDatos();
+    lista = datos.lista;
+    res = simular(datos.config, lista);
   } catch (e) { return avisar("No se puede simular", e.message); }
   colores = coloresProcesos(res.procesos.map(p => p.nombre));
   t = 0;
   mostrarResultados();
+  prepararComparacion(res.config, lista);
   rotularPolitica(res.config);
   $("s-barra").max = Math.max(1, res.totalTicks - 1);
   irA("simulacion");
@@ -330,6 +366,17 @@ function actualizarPantalla(r = res) {
   $("e-listos").textContent = foto.listos.join(", ") || "-";
   $("e-espera").textContent = foto.esperando.join(", ") || "-";
   $("e-fin").textContent = foto.terminados.join(", ") || "-";
+
+  // --- tabla de páginas (solo con paginación) ---
+  const paginada = r.config.tipoMemoria === "paginada";
+  $("tarjeta-tabla-pag").hidden = !paginada;
+  if (paginada) {
+    const tb = document.querySelector("#t-paginas tbody");
+    tb.innerHTML = "";
+    const marcos = foto.bloques.filter(b => b.proceso).sort((a, b) => a.proceso.localeCompare(b.proceso, "es", { numeric: true }) || a.pagina - b.pagina);
+    for (const b of marcos) fila(tb, [b.proceso, b.pagina, b.inicio / b.tam, `${b.inicio}K`]);
+    if (marcos.length === 0) fila(tb, ["-", "-", "-", "-"]);
+  }
 
   // --- explicación ---
   const lista = $("explicacion");
@@ -394,6 +441,34 @@ function mostrarResultados() {
   }
 }
 
+/** Simula con los 3 ajustes y rellena los textos y la tabla de la comparación. */
+function prepararComparacion(config, lista) {
+  if (config.tipoMemoria === "paginada") { comparacion = null; $("comparacion").hidden = true; return; }   // sin ajuste que comparar
+  try { comparacion = compararAjustes(config, lista); comparacion.actual = config.ajuste; }
+  catch (e) { comparacion = null; }
+  $("comparacion").hidden = !comparacion;
+  if (!comparacion) return;
+  const ul = $("comparacion-texto");
+  ul.innerHTML = "";
+  for (const frase of conclusionesComparacion(comparacion)) {
+    const li = document.createElement("li"); li.textContent = frase; ul.appendChild(li);
+  }
+  const tb = document.querySelector("#r-ubicaciones tbody");
+  tb.innerHTML = "";
+  comparacion.filas[0].ubicaciones.forEach(([nombre], i) => {
+    fila(tb, [nombre, ...comparacion.filas.map(f => f.ubicaciones[i][1])]);
+  });
+}
+
+/** Pinta los 6 gráficos de barras (se llama al abrir Resultados y al cambiar el tamaño de la ventana). */
+function dibujarComparacion() {
+  if (!comparacion || $("pag-resultados").hidden) return;
+  for (const g of definicionGraficas(comparacion.escala)) {
+    const barras = comparacion.filas.map(f => ({ clave: f.clave, valor: f.m[g.campo], etiqueta: g.formato(f.m[g.campo]) }));
+    dibujarGrafica($(g.id), g.titulo, barras, comparacion.actual);
+  }
+}
+
 // ---------------------------------------------------------------------
 // PÁGINA TEORÍA
 // ---------------------------------------------------------------------
@@ -421,6 +496,7 @@ function iniciar() {
   llenarSelect($("c-ajuste"), AJUSTES);
   EJEMPLOS.forEach((e, i) => $("ejemplo").add(new Option(e.nombre, i)));
   construirTeoria();
+  iniciarPaginacion();
   mapa = new MapaMemoria($("lienzo"), $("globo"), (instante, nombre) => { parar(); irAlInstante(instante, nombre); });
 
   // menú
@@ -432,12 +508,18 @@ function iniciar() {
   $("b-actualizar").addEventListener("click", actualizar);
   $("b-eliminar").addEventListener("click", eliminar);
   $("b-vaciar").addEventListener("click", vaciar);
+  $("b-importar").addEventListener("click", () => $("archivo").click());
+  $("archivo").addEventListener("change", e => {
+    if (e.target.files[0]) importarArchivo(e.target.files[0]);
+    e.target.value = "";                     // permite volver a elegir el mismo archivo
+  });
   for (const id of ["f-nombre", "f-llegada", "f-duracion", "f-memoria", "f-prioridad", "f-base"]) {
     $(id).addEventListener("keydown", e => { if (e.key === "Enter") agregar(); });
   }
   for (const id of ["c-algoritmo", "c-ajuste"]) $(id).addEventListener("change", actualizarVisibilidad);
   for (const r of document.querySelectorAll("input[name=tipo]")) r.addEventListener("change", actualizarVisibilidad);
   for (const id of ["c-total", "c-so", "c-particiones"]) $(id).addEventListener("input", actualizarSuma);
+  window.addEventListener("resize", dibujarComparacion);
   $("aviso-cerrar").addEventListener("click", () => $("aviso").close());
   // simulación
   $("s-inicio").addEventListener("click", () => { parar(); irAlInstante(0); });
